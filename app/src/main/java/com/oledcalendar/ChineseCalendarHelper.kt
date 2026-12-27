@@ -18,6 +18,16 @@ data class ChineseDateLabel(
 )
 
 /**
+ * Full Chinese calendar representation for the enlarged single-date card view.
+ */
+data class FullChineseDate(
+    /** Full lunar date string (e.g., "农历冬月十九" or "农历闰四月初三"). */
+    val lunarDateText: String,
+    /** Solar term name (e.g., "冬至") if the date falls on a 节气, or null otherwise. */
+    val solarTerm: String?
+)
+
+/**
  * Offline Chinese lunar calendar & 24 solar terms (二十四节气) helper.
  *
  * - Lunar month & day use Android's built-in ICU [ChineseCalendar] (API 24+).
@@ -85,6 +95,32 @@ object ChineseCalendarHelper {
         } else {
             ChineseDateLabel(text = LUNAR_DAY_NAMES[dayOfMonth - 1], isSpecial = false)
         }
+    }
+
+    /**
+     * Returns the full Chinese lunar date (e.g., "农历冬月十九") and optional 节气 name for [date].
+     */
+    fun getFullDate(date: LocalDate): FullChineseDate {
+        val noonMillis = date.atTime(12, 0).toInstant(CST_OFFSET).toEpochMilli()
+        val chineseCal = ChineseCalendar().apply {
+            timeInMillis = noonMillis
+        }
+
+        val monthIndex = chineseCal.get(Calendar.MONTH).coerceIn(0, 11)
+        val dayOfMonth = chineseCal.get(Calendar.DAY_OF_MONTH).coerceIn(1, 30)
+        val isLeapMonth = chineseCal.get(ChineseCalendar.IS_LEAP_MONTH) != 0
+
+        val monthName = if (isLeapMonth) {
+            "闰${LUNAR_MONTH_NAMES[monthIndex]}"
+        } else {
+            LUNAR_MONTH_NAMES[monthIndex]
+        }
+        val dayName = LUNAR_DAY_NAMES[dayOfMonth - 1]
+
+        return FullChineseDate(
+            lunarDateText = "农历$monthName$dayName",
+            solarTerm = getSolarTerm(date)
+        )
     }
 
     /**

@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.provider.CalendarContract
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 
@@ -103,15 +104,15 @@ class CalendarRepository(private val contentResolver: ContentResolver) {
     }
 
     /**
-     * Queries [CalendarContract.Instances] for the entire month containing [referenceDate],
-     * extracting both today's agenda and the set of days in the month that have events.
+     * Queries [CalendarContract.Instances] for the entire [yearMonth],
+     * returning all events grouped by day-of-month (1..31).
      *
      * @param selectedCalendarIds Set of calendar IDs to include, or `null` to include all calendars.
-     * @param referenceDate The local date considered "today" (defaults to [LocalDate.now]).
+     * @param yearMonth The month to query (defaults to [YearMonth.now]).
      */
-    fun getCalendarData(
+    fun getMonthData(
         selectedCalendarIds: Set<Long>?,
-        referenceDate: LocalDate = LocalDate.now()
+        yearMonth: YearMonth = YearMonth.now()
     ): MonthCalendarData {
         // Empty non-null selection means user explicitly disabled all calendars.
         if (selectedCalendarIds != null && selectedCalendarIds.isEmpty()) {
@@ -119,7 +120,7 @@ class CalendarRepository(private val contentResolver: ContentResolver) {
         }
 
         val zone = ZoneId.systemDefault()
-        val firstDayOfMonth = referenceDate.withDayOfMonth(1)
+        val firstDayOfMonth = yearMonth.atDay(1)
         val firstDayNextMonth = firstDayOfMonth.plusMonths(1)
 
         // Pad query window by ±1 day so UTC-stored all-day events are never missed in non-UTC timezones.

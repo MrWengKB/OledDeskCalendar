@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import kotlin.random.Random
 
 /**
@@ -65,7 +66,8 @@ class MainActivity : ComponentActivity() {
     // Compose UI state
     private var settings by mutableStateOf(AppSettings())
     private var currentTime by mutableStateOf(LocalDateTime.now())
-    private var calendarData by mutableStateOf(MonthCalendarData())
+    private var monthCache by mutableStateOf<Map<YearMonth, MonthCalendarData>>(emptyMap())
+    private var displayedYearMonth by mutableStateOf(YearMonth.now())
     private var availableCalendars by mutableStateOf<List<CalendarAccount>>(emptyList())
     private var hasCalendarPermission by mutableStateOf(false)
     private var batteryPercent by mutableStateOf<Int?>(null)
@@ -209,13 +211,18 @@ class MainActivity : ComponentActivity() {
                 } else {
                     CalendarScreen(
                         currentTime = currentTime,
-                        calendarData = calendarData,
+                        monthCache = monthCache,
+                        displayedYearMonth = displayedYearMonth,
                         settings = settings,
                         batteryPercent = batteryPercent,
                         hasCalendarPermission = hasCalendarPermission,
                         isNightRedMode = settings.nightRedModeEnabled && isDarkEnvironment,
                         pixelShiftXDp = pixelShiftXDp,
                         pixelShiftYDp = pixelShiftYDp,
+                        onChangeDisplayedMonth = { targetMonth ->
+                            displayedYearMonth = targetMonth
+                            loadMonthIfNeeded(targetMonth)
+                        },
                         onOpenSettings = {
                             showSettings = true
                             refreshCalendarData()
@@ -285,6 +292,9 @@ class MainActivity : ComponentActivity() {
         }
 
         // Periodic fallback: refresh calendar once per hour, on midnight rollover, or on time/timezone change.
+        if (dateChanged && displayedYearMonth == YearMonth.from(lastLoadedDate)) {
+            displayedYearMonth = YearMonth.from(now.toLocalDate())
+        }
         if (forceCalendarCheck || dateChanged || now.minute == 0) {
             refreshCalendarData()
         }
@@ -341,7 +351,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshCalendarData() {
         if (!checkCalendarPermission()) {
             hasCalendarPermission = false
-            calendarData = MonthCalendarData()
+            monthCache = emptyMap()
             availableCalendars = emptyList()
             return
         }
@@ -349,16 +359,32 @@ class MainActivity : ComponentActivity() {
         hasCalendarPermission = true
         val selectedIds = settings.selectedCalendarIds
         val today = LocalDate.now()
+        val todayMonth = YearMonth.from(today)
+        val currentDisplayed = displayedYearMonth
 
         lifecycleScope.launch {
-            val (calendars, data) = withContext(Dispatchers.IO) {
+            val (calendars, loadedMap) = withContext(Dispatchers.IO) {
                 val calList = calendarRepository.getAvailableCalendars()
-                val monthData = calendarRepository.getCalendarData(selectedIds, today)
-                calList to monthData
+                val monthsToLoad = linkedSetOf(todayMonth, currentDisplayed)
+                val map = monthsToLoad.associateWith { ym ->
+                    calendarRepository.getMonthData(selectedIds, ym)
+                }
+                calList to map
             }
             availableCalendars = calendars
-            calendarData = data
+            monthCache = loadedMap
             lastLoadedDate = today
+        }
+    }
+
+    private fun loadMonthIfNeeded(yearMonth: YearMonth) {
+        if (monthCache.containsKey(yearMonth) || !checkCalendarPermission()) return
+        val selectedIds = settings.selectedCalendarIds
+        lifecycleScope.launch {
+            val data = withContext(Dispatchers.IO) {
+                calendarRepository.getMonthData(selectedIds, yearMonth)
+            }
+            monthCache = monthCache + (yearMonth to data)
         }
     }
 

@@ -3,6 +3,7 @@ package com.oledcalendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.pow
 
 private val OledBlack = Color(0xFF000000)
@@ -112,13 +114,15 @@ private val NightRedColorFilter = ColorFilter.colorMatrix(
 @Composable
 fun CalendarScreen(
     currentTime: LocalDateTime,
-    calendarData: MonthCalendarData,
+    monthCache: Map<YearMonth, MonthCalendarData>,
+    displayedYearMonth: YearMonth,
     settings: AppSettings,
     batteryPercent: Int?,
     hasCalendarPermission: Boolean,
     isNightRedMode: Boolean,
     pixelShiftXDp: Float,
     pixelShiftYDp: Float,
+    onChangeDisplayedMonth: (YearMonth) -> Unit,
     onOpenSettings: () -> Unit,
     onRequestCalendarPermission: () -> Unit
 ) {
@@ -187,52 +191,83 @@ fun CalendarScreen(
 
                 Spacer(modifier = Modifier.width(16.dp))
 
-                // Right Half (50%): Top Monthly Calendar + Bottom Agenda
+                // Right Half (50%): Swipe up/down to toggle between Month+Agenda and Big Date Card
                 val today = currentTime.toLocalDate()
-                var selectedDay by remember(today) { mutableStateOf<Int?>(null) }
-                val activeDay = selectedDay ?: today.dayOfMonth
-                val displayedEvents = remember(calendarData, activeDay) {
-                    calendarData.eventsForDay(activeDay)
+                var showBigDateView by remember { mutableStateOf(false) }
+                var selectedDate by remember(today) { mutableStateOf<LocalDate?>(null) }
+
+                val activeDate = selectedDate ?: today
+                val displayedEvents = remember(monthCache, activeDate) {
+                    monthCache[YearMonth.from(activeDate)]
+                        ?.eventsForDay(activeDate.dayOfMonth)
+                        .orEmpty()
                 }
+                val displayedMonthData = monthCache[displayedYearMonth] ?: MonthCalendarData()
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .padding(end = 4.dp)
-                ) {
-                    MonthlyCalendarGrid(
+                if (showBigDateView) {
+                    BigDateCard(
                         today = today,
-                        selectedDay = selectedDay,
-                        weekStartsOnMonday = settings.weekStartsOnMonday,
-                        eventDaysInMonth = calendarData.eventDaysInMonth,
-                        onSelectDay = { tappedDay ->
-                            selectedDay = when {
-                                tappedDay == today.dayOfMonth -> null
-                                tappedDay == selectedDay -> null
-                                else -> tappedDay
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    TodayAgendaList(
-                        events = displayedEvents,
-                        selectedDateLabel = if (selectedDay != null && selectedDay != today.dayOfMonth) {
-                            "${today.monthValue}月${selectedDay}日"
-                        } else {
-                            null
-                        },
-                        onResetToToday = { selectedDay = null },
-                        use24HourFormat = settings.use24HourFormat,
-                        hasCalendarPermission = hasCalendarPermission,
-                        onRequestCalendarPermission = onRequestCalendarPermission,
+                        onSwipeVertical = { showBigDateView = false },
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .padding(end = 4.dp)
                     )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(end = 4.dp)
+                    ) {
+                        MonthlyCalendarGrid(
+                            today = today,
+                            displayedYearMonth = displayedYearMonth,
+                            selectedDate = selectedDate,
+                            weekStartsOnMonday = settings.weekStartsOnMonday,
+                            eventDaysInMonth = displayedMonthData.eventDaysInMonth,
+                            onSelectDate = { tappedDate ->
+                                selectedDate = when {
+                                    tappedDate == today -> null
+                                    tappedDate == selectedDate -> null
+                                    else -> tappedDate
+                                }
+                            },
+                            onSwipePreviousMonth = {
+                                onChangeDisplayedMonth(displayedYearMonth.minusMonths(1))
+                            },
+                            onSwipeNextMonth = {
+                                onChangeDisplayedMonth(displayedYearMonth.plusMonths(1))
+                            },
+                            onResetToCurrentMonth = {
+                                onChangeDisplayedMonth(YearMonth.from(today))
+                            },
+                            onSwipeVertical = { showBigDateView = true },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        val selectedDateLabel = selectedDate?.takeIf { it != today }?.let { d ->
+                            if (d.year != today.year) {
+                                "${d.year}年${d.monthValue}月${d.dayOfMonth}日"
+                            } else {
+                                "${d.monthValue}月${d.dayOfMonth}日"
+                            }
+                        }
+
+                        TodayAgendaList(
+                            events = displayedEvents,
+                            selectedDateLabel = selectedDateLabel,
+                            onResetToToday = { selectedDate = null },
+                            use24HourFormat = settings.use24HourFormat,
+                            hasCalendarPermission = hasCalendarPermission,
+                            onRequestCalendarPermission = onRequestCalendarPermission,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
@@ -350,6 +385,7 @@ private fun DigitalClockPane(
 }
 
 private data class CalendarDayCell(
+    val date: LocalDate,
     val dayOfMonth: Int,
     val isCurrentMonth: Boolean,
     val isToday: Boolean,
@@ -358,34 +394,226 @@ private data class CalendarDayCell(
 )
 
 @Composable
-private fun MonthlyCalendarGrid(
+private fun BigDateCard(
     today: LocalDate,
-    selectedDay: Int?,
-    weekStartsOnMonday: Boolean,
-    eventDaysInMonth: Set<Int>,
-    onSelectDay: (Int) -> Unit,
+    onSwipeVertical: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val yearMonth = remember(today.year, today.monthValue) { YearMonth.from(today) }
-    val weekdayLabels = if (weekStartsOnMonday) WEEKDAYS_MONDAY_FIRST else WEEKDAYS_SUNDAY_FIRST
+    val fullChinese = remember(today) { ChineseCalendarHelper.getFullDate(today) }
+    val weekdayText = remember(today) {
+        when (today.dayOfWeek) {
+            DayOfWeek.MONDAY -> "星期一"
+            DayOfWeek.TUESDAY -> "星期二"
+            DayOfWeek.WEDNESDAY -> "星期三"
+            DayOfWeek.THURSDAY -> "星期四"
+            DayOfWeek.FRIDAY -> "星期五"
+            DayOfWeek.SATURDAY -> "星期六"
+            DayOfWeek.SUNDAY -> "星期日"
+        }
+    }
+    val swipeThresholdPx = with(LocalDensity.current) { 44.dp.toPx() }
 
-    val weeks = remember(yearMonth, today.dayOfMonth, weekStartsOnMonday, eventDaysInMonth) {
-        buildMonthGrid(yearMonth, today, weekStartsOnMonday, eventDaysInMonth)
+    BoxWithConstraints(
+        modifier = modifier.pointerInput(Unit) {
+            var totalDragX = 0f
+            var totalDragY = 0f
+            detectDragGestures(
+                onDragStart = {
+                    totalDragX = 0f
+                    totalDragY = 0f
+                },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    totalDragX += dragAmount.x
+                    totalDragY += dragAmount.y
+                },
+                onDragEnd = {
+                    if (abs(totalDragY) >= swipeThresholdPx && abs(totalDragY) > abs(totalDragX) * 1.2f) {
+                        onSwipeVertical()
+                    }
+                }
+            )
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        val bigDayFontSize = minOf(maxWidth.value * 0.56f, maxHeight.value * 0.54f)
+            .coerceIn(96f, 200f)
+            .sp
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            // Top: Year and Month
+            Text(
+                text = "${today.year}年${today.monthValue}月",
+                color = MutedHeaderColor,
+                style = TextStyle(
+                    fontSize = 18.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 1.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Center: Big Date Number
+            Text(
+                text = today.dayOfMonth.toString(),
+                color = ClockTextColor,
+                style = TextStyle(
+                    fontFamily = BebasNeueFontFamily,
+                    fontSize = bigDayFontSize,
+                    lineHeight = bigDayFontSize,
+                    fontWeight = FontWeight.Normal,
+                    fontFeatureSettings = "tnum",
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
+                ),
+                maxLines = 1,
+                softWrap = false
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Below the number: Chinese calendar date + jieqi (if today is a solar term)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = fullChinese.lunarDateText,
+                    color = CurrentMonthDayColor,
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Light,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
+                )
+                if (fullChinese.solarTerm != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = fullChinese.solarTerm,
+                        color = LunarSpecialColor,
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        )
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Bottom: Day in the week (bigger text than the Chinese calendar row)
+            Text(
+                text = weekdayText,
+                color = ClockTextColor,
+                style = TextStyle(
+                    fontSize = 23.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 2.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthlyCalendarGrid(
+    today: LocalDate,
+    displayedYearMonth: YearMonth,
+    selectedDate: LocalDate?,
+    weekStartsOnMonday: Boolean,
+    eventDaysInMonth: Set<Int>,
+    onSelectDate: (LocalDate) -> Unit,
+    onSwipePreviousMonth: () -> Unit,
+    onSwipeNextMonth: () -> Unit,
+    onResetToCurrentMonth: () -> Unit,
+    onSwipeVertical: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val weekdayLabels = if (weekStartsOnMonday) WEEKDAYS_MONDAY_FIRST else WEEKDAYS_SUNDAY_FIRST
+    val isCurrentMonth = displayedYearMonth == YearMonth.from(today)
+    val swipeThresholdPx = with(LocalDensity.current) { 40.dp.toPx() }
+
+    val weeks = remember(displayedYearMonth, today, weekStartsOnMonday, eventDaysInMonth) {
+        buildMonthGrid(displayedYearMonth, today, weekStartsOnMonday, eventDaysInMonth)
     }
 
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier.pointerInput(displayedYearMonth) {
+            var totalDragX = 0f
+            var totalDragY = 0f
+            detectDragGestures(
+                onDragStart = {
+                    totalDragX = 0f
+                    totalDragY = 0f
+                },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    totalDragX += dragAmount.x
+                    totalDragY += dragAmount.y
+                },
+                onDragEnd = {
+                    val absX = abs(totalDragX)
+                    val absY = abs(totalDragY)
+                    when {
+                        absY >= swipeThresholdPx && absY > absX * 1.2f -> onSwipeVertical()
+                        absX >= swipeThresholdPx && absX > absY * 1.2f -> {
+                            if (totalDragX < 0f) onSwipeNextMonth() else onSwipePreviousMonth()
+                        }
+                    }
+                }
+            )
+        }
+    ) {
         // Month / Year header (e.g., 2026年12月)
-        Text(
-            text = "${today.year}年${today.monthValue}月",
-            color = MutedHeaderColor,
-            style = TextStyle(
-                fontSize = 13.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.Light,
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
-            ),
-            modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 6.dp, end = 6.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "${displayedYearMonth.year}年${displayedYearMonth.monthValue}月",
+                color = MutedHeaderColor,
+                style = TextStyle(
+                    fontSize = 13.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Light,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
+            if (!isCurrentMonth) {
+                Text(
+                    text = "本月",
+                    color = LunarSpecialColor,
+                    style = TextStyle(
+                        fontSize = 10.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Normal,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onResetToCurrentMonth() }
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+            }
+        }
 
         // Weekday header row
         val weekdayStyle = remember {
@@ -443,7 +671,7 @@ private fun MonthlyCalendarGrid(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 week.forEach { cell ->
-                    val isSelected = cell.isCurrentMonth && selectedDay == cell.dayOfMonth
+                    val isSelected = cell.isCurrentMonth && selectedDate == cell.date
                     val canTap = cell.isCurrentMonth && (cell.hasEvents || cell.isToday)
                     val lunarColor = when {
                         !cell.isCurrentMonth -> LunarOutOfMonthColor
@@ -461,7 +689,7 @@ private fun MonthlyCalendarGrid(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null
                                     ) {
-                                        onSelectDay(cell.dayOfMonth)
+                                        onSelectDate(cell.date)
                                     }
                                 } else {
                                     Modifier
@@ -576,6 +804,7 @@ private fun buildMonthGrid(
         val date = prevMonth.atDay(day)
         cells.add(
             CalendarDayCell(
+                date = date,
                 dayOfMonth = day,
                 isCurrentMonth = false,
                 isToday = false,
@@ -590,9 +819,10 @@ private fun buildMonthGrid(
         val date = yearMonth.atDay(day)
         cells.add(
             CalendarDayCell(
+                date = date,
                 dayOfMonth = day,
                 isCurrentMonth = true,
-                isToday = (day == today.dayOfMonth),
+                isToday = (date == today),
                 hasEvents = eventDaysInMonth.contains(day),
                 chineseLabel = ChineseCalendarHelper.getLabel(date)
             )
@@ -605,6 +835,7 @@ private fun buildMonthGrid(
         val date = nextMonth.atDay(nextMonthDay)
         cells.add(
             CalendarDayCell(
+                date = date,
                 dayOfMonth = nextMonthDay++,
                 isCurrentMonth = false,
                 isToday = false,
