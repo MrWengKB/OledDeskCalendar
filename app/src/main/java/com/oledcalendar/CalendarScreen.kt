@@ -1,0 +1,774 @@
+package com.oledcalendar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.pow
+
+private val OledBlack = Color(0xFF000000)
+private val ClockTextColor = Color(0xFFBDBDBD)
+private val MutedHeaderColor = Color(0xFFAAAAAA)
+private val WeekdayHeaderColor = Color(0xFF666666)
+private val CurrentMonthDayColor = Color(0xFF9A9A9A)
+private val OutOfMonthDayColor = Color(0xFF2E2E2E)
+private val TodayCircleRed = Color(0xFFC62828)
+private val TodayTextColor = Color(0xFFF5F5F5)
+private val LunarNormalColor = Color(0xFF5E5E5E)
+private val LunarSpecialColor = Color(0xFFBF6B63)
+private val LunarOutOfMonthColor = Color(0xFF242424)
+private val EventDotColor = Color(0xFF757575)
+private val EmptyAgendaColor = Color(0xFF555555)
+private val BatteryDimColor = Color(0xFF4A4A4A)
+private val BatteryLowColor = Color(0xFFA16A2E)
+
+private val WEEKDAYS_MONDAY_FIRST = listOf("一", "二", "三", "四", "五", "六", "日")
+private val WEEKDAYS_SUNDAY_FIRST = listOf("日", "一", "二", "三", "四", "五", "六")
+
+/**
+ * Pure OLED night-vision red filter: projects every pixel's luminance into the red channel only
+ * (G = 0, B = 0) so pure black (#000000) stays completely off and all non-black content turns red.
+ */
+private val NightRedColorFilter = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            0.299f * 0.85f, 0.587f * 0.85f, 0.114f * 0.85f, 0f, 0f,
+            0f, 0f, 0f, 0f, 0f,
+            0f, 0f, 0f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+)
+
+/**
+ * Main landscape 50/50 split OLED desk calendar screen:
+ * - Left half: minimalist digital clock (no seconds, no blinking colon) + subtle battery indicator.
+ * - Right half top: compact monthly calendar grid with red-circle highlight on today.
+ * - Right half bottom: today's agenda cards filled with each calendar's system color.
+ * - Burn-in protection: entire root layout shifts by [pixelShiftXDp]/[pixelShiftYDp] every 5 minutes.
+ */
+@Composable
+fun CalendarScreen(
+    currentTime: LocalDateTime,
+    calendarData: MonthCalendarData,
+    settings: AppSettings,
+    batteryPercent: Int?,
+    hasCalendarPermission: Boolean,
+    isNightRedMode: Boolean,
+    pixelShiftXDp: Float,
+    pixelShiftYDp: Float,
+    onOpenSettings: () -> Unit,
+    onRequestCalendarPermission: () -> Unit
+) {
+    val density = LocalDensity.current
+    val shiftXPx = with(density) { pixelShiftXDp.dp.toPx() }
+    val shiftYPx = with(density) { pixelShiftYDp.dp.toPx() }
+    val nightRedPaint = remember {
+        Paint().apply { colorFilter = NightRedColorFilter }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledBlack)
+            .then(
+                if (isNightRedMode) {
+                    Modifier.drawWithContent {
+                        drawIntoCanvas { canvas ->
+                            canvas.saveLayer(Rect(Offset.Zero, size), nightRedPaint)
+                            drawContent()
+                            canvas.restore()
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = shiftXPx
+                    translationY = shiftYPx
+                }
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
+            // Left Half (50%): Minimalist Digital Clock
+            DigitalClockPane(
+                currentTime = currentTime,
+                use24HourFormat = settings.use24HourFormat,
+                batteryPercent = batteryPercent,
+                onOpenSettings = onOpenSettings,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            // Right Half (50%): Top Monthly Calendar + Bottom Agenda
+            val today = currentTime.toLocalDate()
+            var selectedDay by remember(today) { mutableStateOf<Int?>(null) }
+            val activeDay = selectedDay ?: today.dayOfMonth
+            val displayedEvents = remember(calendarData, activeDay) {
+                calendarData.eventsForDay(activeDay)
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(end = 4.dp)
+            ) {
+                MonthlyCalendarGrid(
+                    today = today,
+                    selectedDay = selectedDay,
+                    weekStartsOnMonday = settings.weekStartsOnMonday,
+                    eventDaysInMonth = calendarData.eventDaysInMonth,
+                    onSelectDay = { tappedDay ->
+                        selectedDay = when {
+                            tappedDay == today.dayOfMonth -> null
+                            tappedDay == selectedDay -> null
+                            else -> tappedDay
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                TodayAgendaList(
+                    events = displayedEvents,
+                    selectedDateLabel = if (selectedDay != null && selectedDay != today.dayOfMonth) {
+                        "${today.monthValue}月${selectedDay}日"
+                    } else {
+                        null
+                    },
+                    onResetToToday = { selectedDay = null },
+                    use24HourFormat = settings.use24HourFormat,
+                    hasCalendarPermission = hasCalendarPermission,
+                    onRequestCalendarPermission = onRequestCalendarPermission,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DigitalClockPane(
+    currentTime: LocalDateTime,
+    use24HourFormat: Boolean,
+    batteryPercent: Int?,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+
+    val timeText = remember(currentTime.hour, currentTime.minute, use24HourFormat) {
+        if (use24HourFormat) {
+            String.format(Locale.US, "%02d:%02d", currentTime.hour, currentTime.minute)
+        } else {
+            val hour12 = when {
+                currentTime.hour == 0 -> 12
+                currentTime.hour > 12 -> currentTime.hour - 12
+                else -> currentTime.hour
+            }
+            String.format(Locale.US, "%d:%02d", hour12, currentTime.minute)
+        }
+    }
+    val amPmText = remember(currentTime.hour, use24HourFormat) {
+        if (use24HourFormat) null else if (currentTime.hour < 12) "AM" else "PM"
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .pointerInput(Unit) {
+                // Hidden Settings trigger: double-tap OR 2-second press-and-hold on the clock.
+                detectTapGestures(
+                    onDoubleTap = { onOpenSettings() },
+                    onPress = {
+                        val holdJob = scope.launch {
+                            delay(2000L)
+                            onOpenSettings()
+                        }
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            holdJob.cancel()
+                        }
+                    }
+                )
+            }
+    ) {
+        // Scale clock typography smoothly to fit any landscape phone screen without clipping.
+        val clockFontSize = minOf(maxWidth.value * 0.36f, maxHeight.value * 0.55f)
+            .coerceIn(72f, 168f)
+            .sp
+
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = timeText,
+                color = ClockTextColor,
+                style = TextStyle(
+                    fontSize = clockFontSize,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                    letterSpacing = (-3).sp
+                ),
+                maxLines = 1,
+                softWrap = false
+            )
+            if (amPmText != null) {
+                Text(
+                    text = amPmText,
+                    color = WeekdayHeaderColor,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 2.sp
+                )
+            }
+        }
+
+        // Subtle dim battery indicator at bottom-left corner.
+        if (batteryPercent != null) {
+            val isLow = batteryPercent < 20
+            Text(
+                text = "$batteryPercent%",
+                color = if (isLow) BatteryLowColor else BatteryDimColor,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Light,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 4.dp, bottom = 2.dp)
+            )
+        }
+    }
+}
+
+private data class CalendarDayCell(
+    val dayOfMonth: Int,
+    val isCurrentMonth: Boolean,
+    val isToday: Boolean,
+    val hasEvents: Boolean,
+    val chineseLabel: ChineseDateLabel
+)
+
+@Composable
+private fun MonthlyCalendarGrid(
+    today: LocalDate,
+    selectedDay: Int?,
+    weekStartsOnMonday: Boolean,
+    eventDaysInMonth: Set<Int>,
+    onSelectDay: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val yearMonth = remember(today.year, today.monthValue) { YearMonth.from(today) }
+    val weekdayLabels = if (weekStartsOnMonday) WEEKDAYS_MONDAY_FIRST else WEEKDAYS_SUNDAY_FIRST
+
+    val weeks = remember(yearMonth, today.dayOfMonth, weekStartsOnMonday, eventDaysInMonth) {
+        buildMonthGrid(yearMonth, today, weekStartsOnMonday, eventDaysInMonth)
+    }
+
+    Column(modifier = modifier) {
+        // Month / Year header (e.g., 2026年12月)
+        Text(
+            text = "${today.year}年${today.monthValue}月",
+            color = MutedHeaderColor,
+            style = TextStyle(
+                fontSize = 13.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Light,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
+            modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
+        )
+
+        // Weekday header row
+        val weekdayStyle = remember {
+            TextStyle(
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.Normal,
+                textAlign = TextAlign.Center,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth()) {
+            weekdayLabels.forEach { label ->
+                Text(
+                    text = label,
+                    color = WeekdayHeaderColor,
+                    style = weekdayStyle,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        // Day rows
+        val dayTextStyle = remember {
+            TextStyle(
+                fontSize = 11.5.sp,
+                lineHeight = 11.5.sp,
+                textAlign = TextAlign.Center,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both
+                )
+            )
+        }
+        val lunarCharStyle = remember {
+            TextStyle(
+                fontSize = 7.5.sp,
+                lineHeight = 8.5.sp,
+                fontWeight = FontWeight.Normal,
+                textAlign = TextAlign.Center,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both
+                )
+            )
+        }
+
+        weeks.forEach { week ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                week.forEach { cell ->
+                    val isSelected = cell.isCurrentMonth && selectedDay == cell.dayOfMonth
+                    val canTap = cell.isCurrentMonth && (cell.hasEvents || cell.isToday)
+                    val lunarColor = when {
+                        !cell.isCurrentMonth -> LunarOutOfMonthColor
+                        cell.chineseLabel.isSpecial -> LunarSpecialColor
+                        else -> LunarNormalColor
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(24.dp)
+                            .then(
+                                if (canTap) {
+                                    Modifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        onSelectDay(cell.dayOfMonth)
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            if (cell.isToday) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(TodayCircleRed),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = cell.dayOfMonth.toString(),
+                                        color = TodayTextColor,
+                                        style = dayTextStyle.copy(fontWeight = FontWeight.Medium)
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier
+                                                    .clip(CircleShape)
+                                                    .border(1.dp, MutedHeaderColor, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = cell.dayOfMonth.toString(),
+                                        color = when {
+                                            isSelected -> TodayTextColor
+                                            cell.isCurrentMonth -> CurrentMonthDayColor
+                                            else -> OutOfMonthDayColor
+                                        },
+                                        style = dayTextStyle.copy(
+                                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Light
+                                        )
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(1.dp))
+
+                            // Vertical Chinese lunar date / month name / solar term (节气)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                cell.chineseLabel.text.forEach { ch ->
+                                    Text(
+                                        text = ch.toString(),
+                                        color = lunarColor,
+                                        style = lunarCharStyle
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!cell.isToday && cell.isCurrentMonth && cell.hasEvents) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 1.dp)
+                                    .size(3.dp)
+                                    .clip(CircleShape)
+                                    .background(EventDotColor)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun buildMonthGrid(
+    yearMonth: YearMonth,
+    today: LocalDate,
+    weekStartsOnMonday: Boolean,
+    eventDaysInMonth: Set<Int>
+): List<List<CalendarDayCell>> {
+    val firstOfMonth = yearMonth.atDay(1)
+    val leadingDays = if (weekStartsOnMonday) {
+        firstOfMonth.dayOfWeek.value - DayOfWeek.MONDAY.value // Mon=0 .. Sun=6
+    } else {
+        firstOfMonth.dayOfWeek.value % 7 // Sun=0, Mon=1 .. Sat=6
+    }
+
+    val prevMonth = yearMonth.minusMonths(1)
+    val nextMonth = yearMonth.plusMonths(1)
+    val prevMonthLength = prevMonth.lengthOfMonth()
+    val currentMonthLength = yearMonth.lengthOfMonth()
+
+    val cells = mutableListOf<CalendarDayCell>()
+
+    // Leading filler days from previous month
+    for (i in leadingDays downTo 1) {
+        val day = prevMonthLength - i + 1
+        val date = prevMonth.atDay(day)
+        cells.add(
+            CalendarDayCell(
+                dayOfMonth = day,
+                isCurrentMonth = false,
+                isToday = false,
+                hasEvents = false,
+                chineseLabel = ChineseCalendarHelper.getLabel(date)
+            )
+        )
+    }
+
+    // Current month days
+    for (day in 1..currentMonthLength) {
+        val date = yearMonth.atDay(day)
+        cells.add(
+            CalendarDayCell(
+                dayOfMonth = day,
+                isCurrentMonth = true,
+                isToday = (day == today.dayOfMonth),
+                hasEvents = eventDaysInMonth.contains(day),
+                chineseLabel = ChineseCalendarHelper.getLabel(date)
+            )
+        )
+    }
+
+    // Trailing filler days from next month to complete the last week row
+    var nextMonthDay = 1
+    while (cells.size % 7 != 0) {
+        val date = nextMonth.atDay(nextMonthDay)
+        cells.add(
+            CalendarDayCell(
+                dayOfMonth = nextMonthDay++,
+                isCurrentMonth = false,
+                isToday = false,
+                hasEvents = false,
+                chineseLabel = ChineseCalendarHelper.getLabel(date)
+            )
+        )
+    }
+
+    return cells.chunked(7)
+}
+
+@Composable
+private fun TodayAgendaList(
+    events: List<CalendarEvent>,
+    selectedDateLabel: String?,
+    onResetToToday: () -> Unit,
+    use24HourFormat: Boolean,
+    hasCalendarPermission: Boolean,
+    onRequestCalendarPermission: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val timeFormatter = remember(use24HourFormat) {
+        DateTimeFormatter.ofPattern(if (use24HourFormat) "HH:mm" else "h:mm a", Locale.US)
+    }
+    val zone = remember { ZoneId.systemDefault() }
+
+    Column(modifier = modifier) {
+        if (selectedDateLabel != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "$selectedDateLabel 日程",
+                    color = MutedHeaderColor,
+                    style = TextStyle(
+                        fontSize = 10.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Normal,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
+                )
+                Text(
+                    text = "返回今日",
+                    color = LunarSpecialColor,
+                    style = TextStyle(
+                        fontSize = 10.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Normal,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onResetToToday() }
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                !hasCalendarPermission -> {
+                    Text(
+                        text = "需要日历读取权限（点击授权）",
+                        color = MutedHeaderColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Light,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onRequestCalendarPermission() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+
+                events.isEmpty() -> {
+                    Text(
+                        text = if (selectedDateLabel != null) "${selectedDateLabel}无日程" else "今日无日程",
+                        color = EmptyAgendaColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Light,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(
+                            items = events,
+                            key = { "${it.id}_${it.startMillis}_${it.endMillis}" }
+                        ) { event ->
+                            AgendaEventCard(
+                                event = event,
+                                timeFormatter = timeFormatter,
+                                zone = zone
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgendaEventCard(
+    event: CalendarEvent,
+    timeFormatter: DateTimeFormatter,
+    zone: ZoneId
+) {
+    // Gently tone down brightness (~18% toward black) for OLED comfort while preserving calendar hue.
+    val cardColor = remember(event.color) { toneForOled(Color(event.color)) }
+    val useDarkText = remember(cardColor) { shouldUseDarkText(cardColor) }
+    val primaryTextColor = if (useDarkText) Color(0xFF111111) else Color(0xFFF0F0F0)
+    val secondaryTextColor = if (useDarkText) Color(0xFF2B2B2B) else Color(0xFFD0D0D0)
+
+    val timeLabel = remember(event.isAllDay, event.startMillis, event.endMillis, timeFormatter) {
+        if (event.isAllDay) {
+            "全天"
+        } else {
+            val start = Instant.ofEpochMilli(event.startMillis).atZone(zone).toLocalTime()
+            val end = Instant.ofEpochMilli(event.endMillis).atZone(zone).toLocalTime()
+            if (event.endMillis > event.startMillis) {
+                "${start.format(timeFormatter)}–${end.format(timeFormatter)}"
+            } else {
+                start.format(timeFormatter)
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(cardColor)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = timeLabel,
+            color = secondaryTextColor,
+            style = TextStyle(
+                fontSize = 9.5.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.Normal,
+                fontFeatureSettings = "tnum",
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = event.title,
+            color = primaryTextColor,
+            style = TextStyle(
+                fontSize = 10.5.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Medium,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/**
+ * Slightly darkens the system calendar color for comfortable OLED viewing
+ * while retaining the exact recognizable hue.
+ */
+private fun toneForOled(color: Color, factor: Float = 0.82f): Color {
+    return Color(
+        red = (color.red * factor).coerceIn(0f, 1f),
+        green = (color.green * factor).coerceIn(0f, 1f),
+        blue = (color.blue * factor).coerceIn(0f, 1f),
+        alpha = 1f
+    )
+}
+
+/**
+ * Computes WCAG 2.1 relative luminance to automatically choose crisp dark or light text
+ * for any calendar source color.
+ */
+private fun shouldUseDarkText(background: Color): Boolean {
+    fun linearize(channel: Float): Double {
+        val c = channel.toDouble()
+        return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
+
+    val argb = background.toArgb()
+    val r = ((argb shr 16) and 0xFF) / 255f
+    val g = ((argb shr 8) and 0xFF) / 255f
+    val b = (argb and 0xFF) / 255f
+
+    val luminance = 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
+    return luminance > 0.35
+}

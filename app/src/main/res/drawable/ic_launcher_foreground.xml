@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist calendar frame -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M30,36 L78,36 C80.2,36 82,37.8 82,40 L82,74 C82,76.2 80.2,78 78,78 L30,78 C27.8,78 26,76.2 26,74 L26,40 C26,37.8 27.8,36 30,36 Z"
+        android:strokeWidth="3"
+        android:strokeColor="#BDBDBD" />
+    <!-- Top header bar -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M26,47 L82,47"
+        android:strokeWidth="2.5"
+        android:strokeColor="#BDBDBD" />
+    <!-- Red circle representing today -->
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M54,54 A9,9 0 1,1 53.99,54 Z" />
+</vector>
