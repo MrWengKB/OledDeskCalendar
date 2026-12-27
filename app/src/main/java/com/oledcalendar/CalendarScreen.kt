@@ -94,7 +94,7 @@ private val BebasNeueFontFamily = FontFamily(Font(R.font.bebas_neue))
 private val NightRedColorFilter = ColorFilter.colorMatrix(
     ColorMatrix(
         floatArrayOf(
-            0.299f * 0.85f, 0.587f * 0.85f, 0.114f * 0.85f, 0f, 0f,
+            0.299f, 0.587f, 0.114f, 0f, 0f,
             0f, 0f, 0f, 0f, 0f,
             0f, 0f, 0f, 0f, 0f,
             0f, 0f, 0f, 1f, 0f

@@ -88,13 +88,18 @@ class MainActivity : ComponentActivity() {
     private val lightSensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             val lux = event.values.firstOrNull() ?: return
-            if (!hasInitialLuxReading) {
-                hasInitialLuxReading = true
-                isDarkEnvironment = lux <= DARK_LUX_ENTER_THRESHOLD
-            } else if (!isDarkEnvironment && lux <= DARK_LUX_ENTER_THRESHOLD) {
-                isDarkEnvironment = true
-            } else if (isDarkEnvironment && lux >= DARK_LUX_EXIT_THRESHOLD) {
-                isDarkEnvironment = false
+            val nextDark = when {
+                !hasInitialLuxReading -> {
+                    hasInitialLuxReading = true
+                    lux <= DARK_LUX_ENTER_THRESHOLD
+                }
+                !isDarkEnvironment && lux <= DARK_LUX_ENTER_THRESHOLD -> true
+                isDarkEnvironment && lux >= DARK_LUX_EXIT_THRESHOLD -> false
+                else -> isDarkEnvironment
+            }
+            if (nextDark != isDarkEnvironment) {
+                isDarkEnvironment = nextDark
+                updateKeepScreenOn(LocalDateTime.now())
             }
         }
 
@@ -286,12 +291,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Adds or clears [WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON] based on the user's
-     * weekday/weekend and start/end time schedule. When cleared, Android naturally sleeps
-     * according to the system display timeout.
+     * Adds or clears [WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON] based on night (red) mode
+     * and the user's weekday/weekend and start/end time schedule. Night (red) mode always stays
+     * awake without dimming; outside both, Android naturally sleeps per system display timeout.
      */
     private fun updateKeepScreenOn(now: LocalDateTime) {
-        if (settings.isWithinKeepAwakeSchedule(now)) {
+        val isNightRedActive = settings.nightRedModeEnabled && isDarkEnvironment
+        if (isNightRedActive || settings.isWithinKeepAwakeSchedule(now)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
