@@ -65,6 +65,7 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
@@ -195,6 +196,7 @@ fun CalendarScreen(
                 val today = currentTime.toLocalDate()
                 var showBigDateView by remember { mutableStateOf(false) }
                 var selectedDate by remember(today) { mutableStateOf<LocalDate?>(null) }
+                var bigCardDate by remember(today) { mutableStateOf(today) }
 
                 val activeDate = selectedDate ?: today
                 val displayedEvents = remember(monthCache, activeDate) {
@@ -207,7 +209,16 @@ fun CalendarScreen(
                 if (showBigDateView) {
                     BigDateCard(
                         today = today,
-                        onSwipeVertical = { showBigDateView = false },
+                        displayDate = bigCardDate,
+                        onPreviousDay = { bigCardDate = bigCardDate.minusDays(1) },
+                        onNextDay = { bigCardDate = bigCardDate.plusDays(1) },
+                        onResetToToday = { bigCardDate = today },
+                        onSwipeVertical = {
+                            val targetMonth = YearMonth.from(bigCardDate)
+                            onChangeDisplayedMonth(targetMonth)
+                            selectedDate = if (bigCardDate == today) null else bigCardDate
+                            showBigDateView = false
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -242,7 +253,10 @@ fun CalendarScreen(
                             onResetToCurrentMonth = {
                                 onChangeDisplayedMonth(YearMonth.from(today))
                             },
-                            onSwipeVertical = { showBigDateView = true },
+                            onSwipeVertical = {
+                                bigCardDate = selectedDate ?: today
+                                showBigDateView = true
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -396,12 +410,16 @@ private data class CalendarDayCell(
 @Composable
 private fun BigDateCard(
     today: LocalDate,
+    displayDate: LocalDate,
+    onPreviousDay: () -> Unit,
+    onNextDay: () -> Unit,
+    onResetToToday: () -> Unit,
     onSwipeVertical: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val fullChinese = remember(today) { ChineseCalendarHelper.getFullDate(today) }
-    val weekdayText = remember(today) {
-        when (today.dayOfWeek) {
+    val fullChinese = remember(displayDate) { ChineseCalendarHelper.getFullDate(displayDate) }
+    val weekdayText = remember(displayDate) {
+        when (displayDate.dayOfWeek) {
             DayOfWeek.MONDAY -> "星期一"
             DayOfWeek.TUESDAY -> "星期二"
             DayOfWeek.WEDNESDAY -> "星期三"
@@ -411,10 +429,24 @@ private fun BigDateCard(
             DayOfWeek.SUNDAY -> "星期日"
         }
     }
-    val swipeThresholdPx = with(LocalDensity.current) { 44.dp.toPx() }
+    val relativeGapLabel = remember(today, displayDate) {
+        val diff = ChronoUnit.DAYS.between(today, displayDate)
+        when {
+            diff == 0L -> null
+            diff == -1L -> "昨天"
+            diff == -2L -> "前天"
+            diff == -3L -> "大前天"
+            diff < -3L -> "${-diff}天前"
+            diff == 1L -> "明天"
+            diff == 2L -> "后天"
+            diff == 3L -> "大后天"
+            else -> "${diff}天后"
+        }
+    }
+    val swipeThresholdPx = with(LocalDensity.current) { 40.dp.toPx() }
 
     BoxWithConstraints(
-        modifier = modifier.pointerInput(Unit) {
+        modifier = modifier.pointerInput(displayDate) {
             var totalDragX = 0f
             var totalDragY = 0f
             detectDragGestures(
@@ -428,16 +460,21 @@ private fun BigDateCard(
                     totalDragY += dragAmount.y
                 },
                 onDragEnd = {
-                    if (abs(totalDragY) >= swipeThresholdPx && abs(totalDragY) > abs(totalDragX) * 1.2f) {
-                        onSwipeVertical()
+                    val absX = abs(totalDragX)
+                    val absY = abs(totalDragY)
+                    when {
+                        absY >= swipeThresholdPx && absY > absX * 1.2f -> onSwipeVertical()
+                        absX >= swipeThresholdPx && absX > absY * 1.2f -> {
+                            if (totalDragX < 0f) onNextDay() else onPreviousDay()
+                        }
                     }
                 }
             )
         },
         contentAlignment = Alignment.Center
     ) {
-        val bigDayFontSize = minOf(maxWidth.value * 0.56f, maxHeight.value * 0.54f)
-            .coerceIn(96f, 200f)
+        val bigDayFontSize = minOf(maxWidth.value * 0.46f, maxHeight.value * 0.52f)
+            .coerceIn(88f, 184f)
             .sp
 
         Column(
@@ -447,7 +484,7 @@ private fun BigDateCard(
         ) {
             // Top: Year and Month
             Text(
-                text = "${today.year}年${today.monthValue}月",
+                text = "${displayDate.year}年${displayDate.monthValue}月",
                 color = MutedHeaderColor,
                 style = TextStyle(
                     fontSize = 18.sp,
@@ -460,29 +497,70 @@ private fun BigDateCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Center: Big Date Number
-            Text(
-                text = today.dayOfMonth.toString(),
-                color = ClockTextColor,
-                style = TextStyle(
-                    fontFamily = BebasNeueFontFamily,
-                    fontSize = bigDayFontSize,
-                    lineHeight = bigDayFontSize,
-                    fontWeight = FontWeight.Normal,
-                    fontFeatureSettings = "tnum",
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both
+            // Center: [Relative Gap Label]  [Big Date Number]  [Today Shortcut]
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (relativeGapLabel != null) {
+                    Text(
+                        text = relativeGapLabel,
+                        color = MutedHeaderColor,
+                        style = TextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 15.sp,
+                            fontWeight = FontWeight.Normal,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        modifier = Modifier.align(Alignment.CenterStart)
                     )
-                ),
-                maxLines = 1,
-                softWrap = false
-            )
+                }
+
+                Text(
+                    text = displayDate.dayOfMonth.toString(),
+                    color = ClockTextColor,
+                    style = TextStyle(
+                        fontFamily = BebasNeueFontFamily,
+                        fontSize = bigDayFontSize,
+                        lineHeight = bigDayFontSize,
+                        fontWeight = FontWeight.Normal,
+                        fontFeatureSettings = "tnum",
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+
+                if (displayDate != today) {
+                    Text(
+                        text = "今日",
+                        color = LunarSpecialColor,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .clip(RoundedCornerShape(6.dp))
+                            .border(1.dp, Color(0xFF333333), RoundedCornerShape(6.dp))
+                            .clickable { onResetToToday() }
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Below the number: Chinese calendar date + jieqi (if today is a solar term)
+            // Below the number: Chinese calendar date + jieqi (if this date is a solar term)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
