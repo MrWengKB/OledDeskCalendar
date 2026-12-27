@@ -134,7 +134,7 @@ fun CalendarScreen(
         Paint().apply { colorFilter = NightRedColorFilter }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(OledBlack)
@@ -152,6 +152,10 @@ fun CalendarScreen(
                 }
             )
     ) {
+        // Scales typography & spacing proportionally on 8"-12"+ tablets while keeping phones at 1.0x.
+        val uiScale = minOf(maxWidth.value / 780f, maxHeight.value / 380f)
+            .coerceIn(1.0f, 1.85f)
+
         if (isNightRedMode) {
             // Night (Red) Mode: hide calendar & events; show enlarged clock centered full-screen.
             DigitalClockPane(
@@ -159,6 +163,7 @@ fun CalendarScreen(
                 use24HourFormat = settings.use24HourFormat,
                 batteryPercent = batteryPercent,
                 isFullScreen = true,
+                uiScale = uiScale,
                 onOpenSettings = onOpenSettings,
                 modifier = Modifier
                     .fillMaxSize()
@@ -166,7 +171,7 @@ fun CalendarScreen(
                         translationX = shiftXPx
                         translationY = shiftYPx
                     }
-                    .padding(horizontal = 24.dp, vertical = 14.dp)
+                    .padding(horizontal = (24f * uiScale).dp, vertical = (14f * uiScale).dp)
             )
         } else {
             Row(
@@ -176,7 +181,7 @@ fun CalendarScreen(
                         translationX = shiftXPx
                         translationY = shiftYPx
                     }
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .padding(horizontal = (20f * uiScale).dp, vertical = (14f * uiScale).dp)
             ) {
                 // Left Half (50%): Minimalist Digital Clock
                 DigitalClockPane(
@@ -184,13 +189,14 @@ fun CalendarScreen(
                     use24HourFormat = settings.use24HourFormat,
                     batteryPercent = batteryPercent,
                     isFullScreen = false,
+                    uiScale = uiScale,
                     onOpenSettings = onOpenSettings,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                 )
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width((16f * uiScale).dp))
 
                 // Right Half (50%): Swipe up/down to toggle between Month+Agenda and Big Date Card
                 val today = currentTime.toLocalDate()
@@ -210,6 +216,7 @@ fun CalendarScreen(
                     BigDateCard(
                         today = today,
                         displayDate = bigCardDate,
+                        uiScale = uiScale,
                         onPreviousDay = { bigCardDate = bigCardDate.minusDays(1) },
                         onNextDay = { bigCardDate = bigCardDate.plusDays(1) },
                         onResetToToday = { bigCardDate = today },
@@ -222,14 +229,14 @@ fun CalendarScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .padding(end = 4.dp)
+                            .padding(end = (4f * uiScale).dp)
                     )
                 } else {
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .padding(end = 4.dp)
+                            .padding(end = (4f * uiScale).dp)
                     ) {
                         MonthlyCalendarGrid(
                             today = today,
@@ -237,6 +244,7 @@ fun CalendarScreen(
                             selectedDate = selectedDate,
                             weekStartsOnMonday = settings.weekStartsOnMonday,
                             eventDaysInMonth = displayedMonthData.eventDaysInMonth,
+                            uiScale = uiScale,
                             onSelectDate = { tappedDate ->
                                 selectedDate = when {
                                     tappedDate == today -> null
@@ -260,7 +268,7 @@ fun CalendarScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height((6f * uiScale).dp))
 
                         val selectedDateLabel = selectedDate?.takeIf { it != today }?.let { d ->
                             if (d.year != today.year) {
@@ -276,6 +284,7 @@ fun CalendarScreen(
                             onResetToToday = { selectedDate = null },
                             use24HourFormat = settings.use24HourFormat,
                             hasCalendarPermission = hasCalendarPermission,
+                            uiScale = uiScale,
                             onRequestCalendarPermission = onRequestCalendarPermission,
                             modifier = Modifier
                                 .weight(1f)
@@ -294,6 +303,7 @@ private fun DigitalClockPane(
     use24HourFormat: Boolean,
     batteryPercent: Int?,
     isFullScreen: Boolean,
+    uiScale: Float,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -338,11 +348,11 @@ private fun DigitalClockPane(
         // Bebas Neue is naturally tall and condensed, allowing a larger, crisper clock size.
         val clockFontSize = if (isFullScreen) {
             minOf(maxWidth.value * 0.44f, maxHeight.value * 1.05f)
-                .coerceIn(120f, 380f)
+                .coerceIn(120f, 380f * uiScale)
                 .sp
         } else {
             minOf(maxWidth.value * 0.48f, maxHeight.value * 0.85f)
-                .coerceIn(84f, 240f)
+                .coerceIn(84f, 240f * uiScale)
                 .sp
         }
 
@@ -361,7 +371,7 @@ private fun DigitalClockPane(
                     lineHeight = clockFontSize,
                     fontWeight = FontWeight.Normal,
                     fontFeatureSettings = "tnum",
-                    letterSpacing = if (isFullScreen) 2.sp else 1.sp,
+                    letterSpacing = if (isFullScreen) (2f * uiScale).sp else (1f * uiScale).sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                     lineHeightStyle = LineHeightStyle(
                         alignment = LineHeightStyle.Alignment.Center,
@@ -376,7 +386,7 @@ private fun DigitalClockPane(
                     text = amPmText,
                     color = WeekdayHeaderColor,
                     fontFamily = BebasNeueFontFamily,
-                    fontSize = if (isFullScreen) 24.sp else 18.sp,
+                    fontSize = (if (isFullScreen) 24f else 18f).times(uiScale).sp,
                     letterSpacing = 2.sp
                 )
             }
@@ -388,11 +398,11 @@ private fun DigitalClockPane(
             Text(
                 text = "$batteryPercent%",
                 color = if (isLow) BatteryLowColor else BatteryDimColor,
-                fontSize = 11.sp,
+                fontSize = (11f * uiScale).sp,
                 fontWeight = FontWeight.Light,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 4.dp, bottom = 2.dp)
+                    .padding(start = (4f * uiScale).dp, bottom = (2f * uiScale).dp)
             )
         }
     }
@@ -411,6 +421,7 @@ private data class CalendarDayCell(
 private fun BigDateCard(
     today: LocalDate,
     displayDate: LocalDate,
+    uiScale: Float,
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
     onResetToToday: () -> Unit,
@@ -474,7 +485,7 @@ private fun BigDateCard(
         contentAlignment = Alignment.Center
     ) {
         val bigDayFontSize = minOf(maxWidth.value * 0.46f, maxHeight.value * 0.52f)
-            .coerceIn(88f, 184f)
+            .coerceIn(88f, 184f * uiScale)
             .sp
 
         Column(
@@ -487,21 +498,21 @@ private fun BigDateCard(
                 text = "${displayDate.year}年${displayDate.monthValue}月",
                 color = MutedHeaderColor,
                 style = TextStyle(
-                    fontSize = 18.sp,
-                    lineHeight = 20.sp,
+                    fontSize = (18f * uiScale).sp,
+                    lineHeight = (20f * uiScale).sp,
                     fontWeight = FontWeight.Light,
                     letterSpacing = 1.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 )
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height((6f * uiScale).dp))
 
             // Center: [Relative Gap Label]  [Big Date Number]  [Today Shortcut]
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = (4f * uiScale).dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (relativeGapLabel != null) {
@@ -509,8 +520,8 @@ private fun BigDateCard(
                         text = relativeGapLabel,
                         color = MutedHeaderColor,
                         style = TextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 15.sp,
+                            fontSize = (13f * uiScale).sp,
+                            lineHeight = (15f * uiScale).sp,
                             fontWeight = FontWeight.Normal,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
@@ -543,22 +554,22 @@ private fun BigDateCard(
                         text = "今日",
                         color = LunarSpecialColor,
                         style = TextStyle(
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
+                            fontSize = (12f * uiScale).sp,
+                            lineHeight = (14f * uiScale).sp,
                             fontWeight = FontWeight.Medium,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .clip(RoundedCornerShape(6.dp))
-                            .border(1.dp, Color(0xFF333333), RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape((6f * uiScale).dp))
+                            .border(1.dp, Color(0xFF333333), RoundedCornerShape((6f * uiScale).dp))
                             .clickable { onResetToToday() }
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .padding(horizontal = (8f * uiScale).dp, vertical = (5f * uiScale).dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height((4f * uiScale).dp))
 
             // Below the number: Chinese calendar date + jieqi (if this date is a solar term)
             Row(
@@ -569,20 +580,20 @@ private fun BigDateCard(
                     text = fullChinese.lunarDateText,
                     color = CurrentMonthDayColor,
                     style = TextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 16.sp,
+                        fontSize = (14f * uiScale).sp,
+                        lineHeight = (16f * uiScale).sp,
                         fontWeight = FontWeight.Light,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     )
                 )
                 if (fullChinese.solarTerm != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width((8f * uiScale).dp))
                     Text(
                         text = fullChinese.solarTerm,
                         color = LunarSpecialColor,
                         style = TextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 16.sp,
+                            fontSize = (14f * uiScale).sp,
+                            lineHeight = (16f * uiScale).sp,
                             fontWeight = FontWeight.Medium,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         )
@@ -590,17 +601,17 @@ private fun BigDateCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height((10f * uiScale).dp))
 
             // Bottom: Day in the week (bigger text than the Chinese calendar row)
             Text(
                 text = weekdayText,
                 color = ClockTextColor,
                 style = TextStyle(
-                    fontSize = 23.sp,
-                    lineHeight = 26.sp,
+                    fontSize = (23f * uiScale).sp,
+                    lineHeight = (26f * uiScale).sp,
                     fontWeight = FontWeight.Normal,
-                    letterSpacing = 2.sp,
+                    letterSpacing = (2f * uiScale).sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 )
             )
@@ -615,6 +626,7 @@ private fun MonthlyCalendarGrid(
     selectedDate: LocalDate?,
     weekStartsOnMonday: Boolean,
     eventDaysInMonth: Set<Int>,
+    uiScale: Float,
     onSelectDate: (LocalDate) -> Unit,
     onSwipePreviousMonth: () -> Unit,
     onSwipeNextMonth: () -> Unit,
@@ -661,7 +673,7 @@ private fun MonthlyCalendarGrid(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 6.dp, end = 6.dp, bottom = 2.dp),
+                .padding(start = (6f * uiScale).dp, end = (6f * uiScale).dp, bottom = (2f * uiScale).dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -669,8 +681,8 @@ private fun MonthlyCalendarGrid(
                 text = "${displayedYearMonth.year}年${displayedYearMonth.monthValue}月",
                 color = MutedHeaderColor,
                 style = TextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 14.sp,
+                    fontSize = (13f * uiScale).sp,
+                    lineHeight = (14f * uiScale).sp,
                     fontWeight = FontWeight.Light,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 )
@@ -680,24 +692,24 @@ private fun MonthlyCalendarGrid(
                     text = "本月",
                     color = LunarSpecialColor,
                     style = TextStyle(
-                        fontSize = 10.sp,
-                        lineHeight = 11.sp,
+                        fontSize = (10f * uiScale).sp,
+                        lineHeight = (11f * uiScale).sp,
                         fontWeight = FontWeight.Normal,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
                         .clickable { onResetToCurrentMonth() }
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .padding(horizontal = (6f * uiScale).dp, vertical = (1f * uiScale).dp)
                 )
             }
         }
 
         // Weekday header row
-        val weekdayStyle = remember {
+        val weekdayStyle = remember(uiScale) {
             TextStyle(
-                fontSize = 10.sp,
-                lineHeight = 11.sp,
+                fontSize = (10f * uiScale).sp,
+                lineHeight = (11f * uiScale).sp,
                 fontWeight = FontWeight.Normal,
                 textAlign = TextAlign.Center,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -714,13 +726,13 @@ private fun MonthlyCalendarGrid(
             }
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height((2f * uiScale).dp))
 
         // Day rows
-        val dayTextStyle = remember {
+        val dayTextStyle = remember(uiScale) {
             TextStyle(
-                fontSize = 11.5.sp,
-                lineHeight = 11.5.sp,
+                fontSize = (11.5f * uiScale).sp,
+                lineHeight = (11.5f * uiScale).sp,
                 textAlign = TextAlign.Center,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = LineHeightStyle(
@@ -729,10 +741,10 @@ private fun MonthlyCalendarGrid(
                 )
             )
         }
-        val lunarCharStyle = remember {
+        val lunarCharStyle = remember(uiScale) {
             TextStyle(
-                fontSize = 7.5.sp,
-                lineHeight = 8.5.sp,
+                fontSize = (7.5f * uiScale).sp,
+                lineHeight = (8.5f * uiScale).sp,
                 fontWeight = FontWeight.Normal,
                 textAlign = TextAlign.Center,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -760,7 +772,7 @@ private fun MonthlyCalendarGrid(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(24.dp)
+                            .height((24f * uiScale).dp)
                             .then(
                                 if (canTap) {
                                     Modifier.clickable(
@@ -782,7 +794,7 @@ private fun MonthlyCalendarGrid(
                             if (cell.isToday) {
                                 Box(
                                     modifier = Modifier
-                                        .size(20.dp)
+                                        .size((20f * uiScale).dp)
                                         .clip(CircleShape)
                                         .background(TodayCircleRed),
                                     contentAlignment = Alignment.Center
@@ -796,7 +808,7 @@ private fun MonthlyCalendarGrid(
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(20.dp)
+                                        .size((20f * uiScale).dp)
                                         .then(
                                             if (isSelected) {
                                                 Modifier
@@ -822,7 +834,7 @@ private fun MonthlyCalendarGrid(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(1.dp))
+                            Spacer(modifier = Modifier.width((1f * uiScale).dp))
 
                             // Vertical Chinese lunar date / month name / solar term (节气)
                             Column(
@@ -843,8 +855,8 @@ private fun MonthlyCalendarGrid(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = 1.dp)
-                                    .size(3.dp)
+                                    .padding(bottom = (1f * uiScale).dp)
+                                    .size((3f * uiScale).dp)
                                     .clip(CircleShape)
                                     .background(EventDotColor)
                             )
@@ -933,6 +945,7 @@ private fun TodayAgendaList(
     onResetToToday: () -> Unit,
     use24HourFormat: Boolean,
     hasCalendarPermission: Boolean,
+    uiScale: Float,
     onRequestCalendarPermission: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -946,7 +959,7 @@ private fun TodayAgendaList(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 3.dp),
+                    .padding(bottom = (3f * uiScale).dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -954,8 +967,8 @@ private fun TodayAgendaList(
                     text = "$selectedDateLabel 日程",
                     color = MutedHeaderColor,
                     style = TextStyle(
-                        fontSize = 10.sp,
-                        lineHeight = 11.sp,
+                        fontSize = (10f * uiScale).sp,
+                        lineHeight = (11f * uiScale).sp,
                         fontWeight = FontWeight.Normal,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     )
@@ -964,15 +977,15 @@ private fun TodayAgendaList(
                     text = "返回今日",
                     color = LunarSpecialColor,
                     style = TextStyle(
-                        fontSize = 10.sp,
-                        lineHeight = 11.sp,
+                        fontSize = (10f * uiScale).sp,
+                        lineHeight = (11f * uiScale).sp,
                         fontWeight = FontWeight.Normal,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
                         .clickable { onResetToToday() }
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .padding(horizontal = (6f * uiScale).dp, vertical = (1f * uiScale).dp)
                 )
             }
         }
@@ -983,13 +996,13 @@ private fun TodayAgendaList(
                     Text(
                         text = "需要日历读取权限（点击授权）",
                         color = MutedHeaderColor,
-                        fontSize = 13.sp,
+                        fontSize = (13f * uiScale).sp,
                         fontWeight = FontWeight.Light,
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape((8f * uiScale).dp))
                             .clickable { onRequestCalendarPermission() }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = (12f * uiScale).dp, vertical = (8f * uiScale).dp)
                     )
                 }
 
@@ -997,7 +1010,7 @@ private fun TodayAgendaList(
                     Text(
                         text = if (selectedDateLabel != null) "${selectedDateLabel}无日程" else "今日无日程",
                         color = EmptyAgendaColor,
-                        fontSize = 13.sp,
+                        fontSize = (13f * uiScale).sp,
                         fontWeight = FontWeight.Light,
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -1006,7 +1019,7 @@ private fun TodayAgendaList(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy((4f * uiScale).dp)
                     ) {
                         items(
                             items = events,
@@ -1015,7 +1028,8 @@ private fun TodayAgendaList(
                             AgendaEventCard(
                                 event = event,
                                 timeFormatter = timeFormatter,
-                                zone = zone
+                                zone = zone,
+                                uiScale = uiScale
                             )
                         }
                     }
@@ -1029,7 +1043,8 @@ private fun TodayAgendaList(
 private fun AgendaEventCard(
     event: CalendarEvent,
     timeFormatter: DateTimeFormatter,
-    zone: ZoneId
+    zone: ZoneId,
+    uiScale: Float
 ) {
     // Gently tone down brightness (~18% toward black) for OLED comfort while preserving calendar hue.
     val cardColor = remember(event.color) { toneForOled(Color(event.color)) }
@@ -1054,17 +1069,17 @@ private fun AgendaEventCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape((6f * uiScale).dp))
             .background(cardColor)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = (8f * uiScale).dp, vertical = (4f * uiScale).dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = timeLabel,
             color = secondaryTextColor,
             style = TextStyle(
-                fontSize = 9.5.sp,
-                lineHeight = 11.sp,
+                fontSize = (9.5f * uiScale).sp,
+                lineHeight = (11f * uiScale).sp,
                 fontWeight = FontWeight.Normal,
                 fontFeatureSettings = "tnum",
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -1072,13 +1087,13 @@ private fun AgendaEventCard(
             maxLines = 1,
             softWrap = false
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width((6f * uiScale).dp))
         Text(
             text = event.title,
             color = primaryTextColor,
             style = TextStyle(
-                fontSize = 10.5.sp,
-                lineHeight = 12.sp,
+                fontSize = (10.5f * uiScale).sp,
+                lineHeight = (12f * uiScale).sp,
                 fontWeight = FontWeight.Medium,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             ),
