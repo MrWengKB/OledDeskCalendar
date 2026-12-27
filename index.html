@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OLED Desk Calendar — Minimal Offline Android Desk Calendar &amp; Night Clock</title>
+  <meta name="description" content="Repurpose an old OLED Android phone into an ultra-low-power, strictly offline landscape desk calendar with Chinese lunar dates, 24 solar terms, and automatic deep-red night mode." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    @font-face {
+      font-family: 'BebasNeueLocal';
+      src: url('app/src/main/res/font/bebas_neue.ttf') format('truetype');
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #000000;
+      --surface: #0d0d0d;
+      --surface-2: #141414;
+      --border: #222222;
+      --text: #e5e5e5;
+      --muted: #8a8a8a;
+      --dim: #555555;
+      --accent: #c62828;
+      --accent-soft: #bf6b63;
+      --clock-font: 'BebasNeueLocal', 'Bebas Neue', sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(0, 0, 0, 0.82);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid #161616;
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 500;
+      font-size: 15px;
+      letter-spacing: 0.2px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px rgba(198, 40, 40, 0.8);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 48px;
+      text-align: center;
+      position: relative;
+    }
+
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -60px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 680px;
+      height: 300px;
+      background: radial-gradient(ellipse at center, rgba(198, 40, 40, 0.16), transparent 70%);
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--accent-soft);
+      border: 1px solid #2a1818;
+      background: #110909;
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 22px;
+    }
+
+    h1 {
+      font-size: clamp(34px, 5.5vw, 56px);
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 18px;
+    }
+
+    .hero-sub {
+      max-width: 640px;
+      margin: 0 auto 30px;
+      color: var(--muted);
+      font-size: clamp(15px, 2vw, 17px);
+      font-weight: 300;
+    }
+
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 6px 24px rgba(198, 40, 40, 0.35);
+    }
+
+    .btn-primary:hover { background: #d32f2f; }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover { border-color: #3a3a3a; }
+
+    .badges {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+
+    .badges span::before {
+      content: '• ';
+      color: var(--accent);
+    }
+
+    /* Screenshots / Phone Showcase */
+    .showcase {
+      padding: 28px 0 64px;
+    }
+
+    .section-title {
+      text-align: center;
+      font-size: 24px;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+
+    .section-sub {
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      margin-bottom: 28px;
+    }
+
+    .tabs {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+
+    .tab-btn.active {
+      background: #1c1010;
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .phone-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .phone-bezel {
+      width: 100%;
+      max-width: 780px;
+      aspect-ratio: 20 / 9.2;
+      background: #000000;
+      border-radius: 34px;
+      border: 6px solid #1f1f1f;
+      box-shadow:
+        0 0 0 1px #2e2e2e,
+        0 28px 80px rgba(0, 0, 0, 0.9),
+        0 0 60px rgba(198, 40, 40, 0.08);
+      position: relative;
+      overflow: hidden;
+      padding: 16px 24px;
+    }
+
+    .camera-dot {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #151515;
+      border: 1px solid #262626;
+      z-index: 5;
+    }
+
+    .screen-view {
+      display: none;
+      width: 100%;
+      height: 100%;
+    }
+
+    .screen-view.active {
+      display: flex;
+    }
+
+    /* Split Screen Layout */
+    .split-left {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding-left: 10px;
+    }
+
+    .oled-clock {
+      font-family: var(--clock-font);
+      font-size: clamp(72px, 13.5vw, 152px);
+      line-height: 0.92;
+      color: #bdbdbd;
+      letter-spacing: 2px;
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+    }
+
+    .battery-tag {
+      position: absolute;
+      left: 12px;
+      bottom: 2px;
+      font-size: 11px;
+      color: #4a4a4a;
+      font-weight: 300;
+    }
+
+    .split-right {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding-left: 18px;
+      min-width: 0;
+    }
+
+    /* Month Grid inside Phone */
+    .cal-month-hdr {
+      font-size: 12px;
+      color: #aaaaaa;
+      font-weight: 300;
+      margin-bottom: 4px;
+      padding-left: 4px;
+    }
+
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      font-size: 9px;
+      color: #666666;
+      margin-bottom: 3px;
+    }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      row-gap: 2px;
+    }
+
+    .cal-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      height: 24px;
+      position: relative;
+    }
+
+    .cal-num {
+      width: 19px;
+      height: 19px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10.5px;
+      color: #9a9a9a;
+      font-weight: 300;
+      border-radius: 50%;
+    }
+
+    .cal-cell.out .cal-num { color: #2e2e2e; }
+    .cal-cell.today .cal-num {
+      background: #c62828;
+      color: #f5f5f5;
+      font-weight: 500;
+    }
+
+    .cal-lunar {
+      display: flex;
+      flex-direction: column;
+      font-size: 7px;
+      line-height: 8px;
+      color: #5e5e5e;
+      text-align: center;
+    }
+
+    .cal-cell.out .cal-lunar { color: #242424; }
+    .cal-lunar.special { color: #bf6b63; }
+
+    .cal-dot {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: #757575;
+    }
+
+    /* Agenda Cards inside Phone */
+    .agenda-list {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+      justify-content: flex-start;
+    }
+
+    .agenda-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .agenda-time {
+      font-size: 9.5px;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.85;
+      flex-shrink: 0;
+    }
+
+    .agenda-title {
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Big Date Card inside Phone */
+    .big-date-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding-left: 16px;
+    }
+
+    .bd-ym {
+      font-size: 16px;
+      color: #aaaaaa;
+      font-weight: 300;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+
+    .bd-center-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      margin: 2px 0;
+    }
+
+    .bd-gap {
+      position: absolute;
+      left: 10px;
+      font-size: 13px;
+      color: #aaaaaa;
+    }
+
+    .bd-num {
+      font-family: var(--clock-font);
+      font-size: clamp(76px, 13vw, 148px);
+      line-height: 0.92;
+      color: #bdbdbd;
+    }
+
+    .bd-today-btn {
+      position: absolute;
+      right: 10px;
+      font-size: 11px;
+      color: #bf6b63;
+      border: 1px solid #333333;
+      border-radius: 6px;
+      padding: 4px 8px;
+    }
+
+    .bd-lunar {
+      font-size: 13px;
+      color: #9a9a9a;
+      font-weight: 300;
+      margin-bottom: 8px;
+    }
+
+    .bd-lunar span {
+      color: #bf6b63;
+      margin-left: 6px;
+      font-weight: 500;
+    }
+
+    .bd-weekday {
+      font-size: 21px;
+      color: #bdbdbd;
+      letter-spacing: 2px;
+    }
+
+    /* Night Red Mode inside Phone */
+    .night-view {
+      width: 100%;
+      height: 100%;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .night-clock {
+      font-family: var(--clock-font);
+      font-size: clamp(110px, 21vw, 230px);
+      line-height: 0.9;
+      color: #780000;
+      letter-spacing: 4px;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 24px rgba(120, 0, 0, 0.25);
+    }
+
+    .night-battery {
+      position: absolute;
+      left: 16px;
+      bottom: 2px;
+      font-size: 11px;
+      color: #3b0000;
+    }
+
+    .screen-caption {
+      margin-top: 16px;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+      max-width: 620px;
+    }
+
+    /* Thumbnail Strip */
+    .thumb-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 24px;
+      width: 100%;
+      max-width: 780px;
+    }
+
+    .thumb-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      text-align: left;
+    }
+
+    .thumb-card.active,
+    .thumb-card:hover {
+      border-color: var(--accent);
+      background: #130b0b;
+    }
+
+    .thumb-title {
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+
+    .thumb-desc {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    /* Features Grid */
+    .features {
+      padding: 56px 0;
+      border-top: 1px solid #141414;
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      margin-top: 32px;
+    }
+
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+    }
+
+    .feature-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: #170c0c;
+      border: 1px solid #2e1818;
+      color: var(--accent-soft);
+      font-size: 16px;
+      margin-bottom: 12px;
+    }
+
+    .feature-card h3 {
+      font-size: 15px;
+      font-weight: 500;
+      margin-bottom: 6px;
+    }
+
+    .feature-card p {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    /* Install Section */
+    .install {
+      padding: 56px 0 72px;
+      border-top: 1px solid #141414;
+    }
+
+    .install-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      max-width: 780px;
+      margin: 28px auto 0;
+    }
+
+    .steps {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .steps li {
+      display: flex;
+      gap: 12px;
+      font-size: 14px;
+      color: var(--muted);
+      align-items: flex-start;
+    }
+
+    .step-num {
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #1a1010;
+      border: 1px solid #381b1b;
+      color: var(--accent-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 1px;
+    }
+
+    .steps strong { color: var(--text); font-weight: 500; }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #181818;
+      border: 1px solid #262626;
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #d4d4d4;
+    }
+
+    footer {
+      border-top: 1px solid #141414;
+      padding: 28px 0 40px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--dim);
+    }
+
+    footer a { color: var(--muted); }
+    footer a:hover { color: var(--text); }
+
+    @media (max-width: 720px) {
+      .phone-bezel {
+        aspect-ratio: 16 / 9.2;
+        border-radius: 22px;
+        border-width: 4px;
+        padding: 10px 12px;
+      }
+      .camera-dot { display: none; }
+      .cal-cell { height: 18px; }
+      .cal-num { width: 15px; height: 15px; font-size: 8.5px; }
+      .cal-lunar { font-size: 5.5px; line-height: 6.5px; }
+      .agenda-card { padding: 3px 6px; font-size: 8.5px; }
+      .agenda-time { font-size: 8px; }
+      .thumb-grid { grid-template-columns: 1fr; }
+      .nav-links { gap: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <span class="brand-dot"></span>
+        <span>OLED Desk Calendar</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#screenshots">Screenshots</a>
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/MrWengKB/OledDeskCalendar" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">Android 8.0+ · Strictly Offline · No Internet Permission</div>
+        <h1>Minimal OLED Desk Calendar</h1>
+        <p class="hero-sub">
+          Repurpose an old OLED Android phone into a silent, ultra-low-power landscape desk calendar and night clock. Pure <code>#000000</code> black background, Bebas Neue typography, Chinese lunar dates &amp; 24 solar terms, and automatic deep-red night mode.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/MrWengKB/OledDeskCalendar/releases/download/v1.2/OledDeskCalendar-v1.2.apk">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download APK (v1.2 · 904 KB)
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/MrWengKB/OledDeskCalendar/releases" target="_blank" rel="noopener">
+            All Releases
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/MrWengKB/OledDeskCalendar" target="_blank" rel="noopener">
+            Source on GitHub
+          </a>
+        </div>
+        <div class="badges">
+          <span>Zero Ads &amp; Zero Tracking</span>
+          <span>Reads Local CalendarContract</span>
+          <span>5-Min OLED Pixel Shift</span>
+          <span>Under 1 MB Release APK</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="showcase" id="screenshots">
+      <div class="container">
+        <h2 class="section-title">Live App Preview &amp; Screenshots</h2>
+        <p class="section-sub">Switch between the three landscape OLED views rendered with the app's exact typography and layout.</p>
+
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-view="day" role="tab" aria-selected="true">Day Mode · Month &amp; Agenda</button>
+          <button class="tab-btn" data-view="bigdate" role="tab" aria-selected="false">Big Date Card · Swipe View</button>
+          <button class="tab-btn" data-view="night" role="tab" aria-selected="false">Night Mode · Deep Red</button>
+        </div>
+
+        <div class="phone-stage">
+          <div class="phone-bezel">
+            <div class="camera-dot" aria-hidden="true"></div>
+
+            <!-- View 1: Day Mode (Split Month + Agenda) -->
+            <div class="screen-view active" id="view-day">
+              <div class="split-left">
+                <div class="oled-clock">09:42</div>
+                <div class="battery-tag">74%</div>
+              </div>
+              <div class="split-right">
+                <div class="cal-month-hdr">2026年12月</div>
+                <div class="cal-weekdays">
+                  <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                </div>
+                <div class="cal-grid" id="demo-cal-grid"></div>
+                <div class="agenda-list">
+                  <div class="agenda-card" style="background:#2e5a44; color:#f0f0f0;">
+                    <span class="agenda-time">全天</span>
+                    <span class="agenda-title">Q4 产品复盘与年度归档</span>
+                  </div>
+                  <div class="agenda-card" style="background:#265077; color:#f0f0f0;">
+                    <span class="agenda-time">09:30–10:30</span>
+                    <span class="agenda-title">工程团队周会</span>
+                  </div>
+                  <div class="agenda-card" style="background:#a67c37; color:#111111;">
+                    <span class="agenda-time">14:00–15:30</span>
+                    <span class="agenda-title">设计评审 · 桌面端新版</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- View 2: Big Date Card -->
+            <div class="screen-view" id="view-bigdate">
+              <div class="split-left">
+                <div class="oled-clock">09:42</div>
+                <div class="battery-tag">74%</div>
+              </div>
+              <div class="big-date-pane">
+                <div class="bd-ym">2026年12月</div>
+                <div class="bd-center-row">
+                  <div class="bd-gap">明天</div>
+                  <div class="bd-num">28</div>
+                  <div class="bd-today-btn">今日</div>
+                </div>
+                <div class="bd-lunar">农历冬月二十</div>
+                <div class="bd-weekday">星期一</div>
+              </div>
+            </div>
+
+            <!-- View 3: Night Red Mode -->
+            <div class="screen-view night-view" id="view-night">
+              <div class="night-clock">23:18</div>
+              <div class="night-battery">62%</div>
+            </div>
+          </div>
+
+          <p class="screen-caption" id="screen-caption">
+            <strong>Day Mode:</strong> 50/50 landscape split with a static Bebas Neue clock on the left, compact monthly calendar with vertical Chinese lunar dates &amp; 节气 on top-right, and system color-coded events below.
+          </p>
+
+          <div class="thumb-grid">
+            <button class="thumb-card active" data-view="day">
+              <div class="thumb-title">1. Month + Agenda</div>
+              <div class="thumb-desc">Swipe left/right to browse months. Tap any date with a dot to inspect that day's color-coded schedule.</div>
+            </button>
+            <button class="thumb-card" data-view="bigdate">
+              <div class="thumb-title">2. Big Date Card</div>
+              <div class="thumb-desc">Swipe up/down to toggle. Swipe left/right for adjacent days with 昨天 / 明天 / N天后 labels and a 今日 shortcut.</div>
+            </button>
+            <button class="thumb-card" data-view="night">
+              <div class="thumb-title">3. Deep Red Night Mode</div>
+              <div class="thumb-desc">Hardware ambient light sensor auto-hides the calendar in dark rooms and shows an enlarged deep-red clock.</div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="features" id="features">
+      <div class="container">
+        <h2 class="section-title">Designed for Old OLED Phones</h2>
+        <p class="section-sub">Every detail is engineered for silent, ultra-low-power desktop and bedside operation.</p>
+
+        <div class="feature-grid">
+          <div class="feature-card">
+            <div class="feature-icon">🔒</div>
+            <h3>Strictly Offline &amp; Private</h3>
+            <p>Requests only <code>READ_CALENDAR</code>—explicitly no <code>INTERNET</code> permission. Reads directly from Android's local <code>CalendarContract</code> across all synced accounts.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">🗓️</div>
+            <h3>Chinese Lunar &amp; 24 Solar Terms</h3>
+            <p>Vertical 2-character lunar dates beside every Gregorian day using Android's built-in ICU <code>ChineseCalendar</code> and offline astronomical 节气 calculations.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">🌙</div>
+            <h3>Automatic Deep-Red Night Mode</h3>
+            <p>Uses the phone's hardware ambient light sensor (<code>Sensor.TYPE_LIGHT</code>, zero camera permission) to switch to a full-screen deep-red clock in dark rooms.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">👆</div>
+            <h3>Intuitive Swipe Navigation</h3>
+            <p>Swipe up/down to switch between Month+Agenda and the Big Date Card; swipe left/right to browse months or days, and tap any event dot to view its schedule.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">⚡</div>
+            <h3>Zero Polling &amp; Burn-In Protection</h3>
+            <p>Updates strictly on Android's minute broadcast (<code>ACTION_TIME_TICK</code>), shifts pixels ±4dp every 5 minutes, and refreshes live via <code>ContentObserver</code> when OS sync completes.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">⚙️</div>
+            <h3>Hidden Desk Settings</h3>
+            <p>Double-tap or hold the clock for 2 seconds to select calendars, tune window brightness (1%–50%), switch 12/24h &amp; week start, or set an optional always-on schedule.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="install" id="install">
+      <div class="container">
+        <h2 class="section-title">Quick Install</h2>
+        <p class="section-sub">Works standalone on any Android 8.0+ (API 26+) device—no Tasker, root, or Google login inside the app.</p>
+
+        <div class="install-box">
+          <ol class="steps">
+            <li>
+              <span class="step-num">1</span>
+              <span><strong>Download the APK:</strong> Grab <a href="https://github.com/MrWengKB/OledDeskCalendar/releases/download/v1.2/OledDeskCalendar-v1.2.apk" style="color:#bf6b63;text-decoration:underline;">OledDeskCalendar-v1.2.apk</a> (904 KB) on your phone or computer.</span>
+            </li>
+            <li>
+              <span class="step-num">2</span>
+              <span><strong>Install &amp; grant calendar read access:</strong> Sideload the APK on your phone (or install via <code>adb install -r OledDeskCalendar-v1.2.apk</code>) and allow <code>READ_CALENDAR</code> on first launch.</span>
+            </li>
+            <li>
+              <span class="step-num">3</span>
+              <span><strong>Customize from the hidden menu:</strong> Double-tap or press-and-hold the digital clock for 2 seconds to choose which synced calendars to show and adjust brightness.</span>
+            </li>
+          </ol>
+          <a class="btn btn-primary" href="https://github.com/MrWengKB/OledDeskCalendar/releases/download/v1.2/OledDeskCalendar-v1.2.apk">
+            Download OledDeskCalendar-v1.2.apk
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      OLED Desk Calendar v1.2 · Built with Kotlin &amp; Jetpack Compose ·
+      <a href="https://github.com/MrWengKB/OledDeskCalendar" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://mrwengkb.com">mrwengkb.com</a>
+    </div>
+  </footer>
+
+  <script>
+    // Populate accurate Dec 2026 calendar preview (Mon-first, Dec 1 = Tue)
+    const decDays = [
+      { n: 30, l: '廿二', out: true },
+      { n: 1, l: '廿三' }, { n: 2, l: '廿四', dot: true }, { n: 3, l: '廿五' }, { n: 4, l: '廿六', dot: true }, { n: 5, l: '廿七' }, { n: 6, l: '廿八' },
+      { n: 7, l: '大雪', sp: true }, { n: 8, l: '三十' }, { n: 9, l: '冬月', sp: true, dot: true }, { n: 10, l: '初二' }, { n: 11, l: '初三', dot: true }, { n: 12, l: '初四' }, { n: 13, l: '初五' },
+      { n: 14, l: '初六', dot: true }, { n: 15, l: '初七' }, { n: 16, l: '初八', dot: true }, { n: 17, l: '初九' }, { n: 18, l: '初十' }, { n: 19, l: '十一' }, { n: 20, l: '十二' },
+      { n: 21, l: '十三', dot: true }, { n: 22, l: '冬至', sp: true, dot: true }, { n: 23, l: '十五' }, { n: 24, l: '十六', dot: true }, { n: 25, l: '十七', dot: true }, { n: 26, l: '十八' }, { n: 27, l: '十九', today: true },
+      { n: 28, l: '二十', dot: true }, { n: 29, l: '廿一' }, { n: 30, l: '廿二', dot: true }, { n: 31, l: '廿三' }, { n: 1, l: '廿四', out: true }, { n: 2, l: '廿五', out: true }, { n: 3, l: '廿六', out: true }
+    ];
+
+    const grid = document.getElementById('demo-cal-grid');
+    decDays.forEach(d => {
+      const cell = document.createElement('div');
+      cell.className = 'cal-cell' + (d.out ? ' out' : '') + (d.today ? ' today' : '');
+      cell.innerHTML =
+        `<div class="cal-num">${d.n}</div>` +
+        `<div class="cal-lunar${d.sp ? ' special' : ''}"><span>${d.l[0]}</span><span>${d.l[1]}</span></div>` +
+        (d.dot && !d.today ? '<div class="cal-dot"></div>' : '');
+      grid.appendChild(cell);
+    });
+
+    const captions = {
+      day: '<strong>Day Mode:</strong> 50/50 landscape split with a static Bebas Neue clock on the left, compact monthly calendar with vertical Chinese lunar dates &amp; 节气 on top-right, and system color-coded events below.',
+      bigdate: '<strong>Big Date Card:</strong> Swipe up or down from the calendar to view an oversized date card. Swipe left/right to jump across days with relative labels (昨天, 明天, N天后) and a 今日 shortcut.',
+      night: '<strong>Deep Red Night Mode:</strong> When room lighting drops (≤ 5 lux), the calendar hides and an enlarged deep-red Bebas Neue clock centers on pure OLED black—staying awake without glaring.'
+    };
+
+    function setView(viewName) {
+      document.querySelectorAll('.screen-view').forEach(el => el.classList.remove('active'));
+      document.getElementById('view-' + viewName).classList.add('active');
+      document.querySelectorAll('[data-view]').forEach(btn => {
+        const active = btn.dataset.view === viewName;
+        btn.classList.toggle('active', active);
+        if (btn.getAttribute('role') === 'tab') btn.setAttribute('aria-selected', String(active));
+      });
+      document.getElementById('screen-caption').innerHTML = captions[viewName];
+    }
+
+    document.querySelectorAll('[data-view]').forEach(el => {
+      el.addEventListener('click', () => setView(el.dataset.view));
+    });
+  </script>
+</body>
+</html>
