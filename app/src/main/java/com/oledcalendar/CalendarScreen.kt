@@ -46,6 +46,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +84,7 @@ private val BatteryLowColor = Color(0xFFA16A2E)
 
 private val WEEKDAYS_MONDAY_FIRST = listOf("一", "二", "三", "四", "五", "六", "日")
 private val WEEKDAYS_SUNDAY_FIRST = listOf("日", "一", "二", "三", "四", "五", "六")
+private val BebasNeueFontFamily = FontFamily(Font(R.font.bebas_neue))
 
 /**
  * Pure OLED night-vision red filter: projects every pixel's luminance into the red channel only
@@ -262,9 +265,9 @@ private fun DigitalClockPane(
                 )
             }
     ) {
-        // Scale clock typography smoothly to fit any landscape phone screen without clipping.
-        val clockFontSize = minOf(maxWidth.value * 0.36f, maxHeight.value * 0.55f)
-            .coerceIn(72f, 168f)
+        // Bebas Neue is naturally tall and condensed, allowing a larger, crisper clock size.
+        val clockFontSize = minOf(maxWidth.value * 0.48f, maxHeight.value * 0.85f)
+            .coerceIn(84f, 240f)
             .sp
 
         Column(
@@ -275,10 +278,17 @@ private fun DigitalClockPane(
                 text = timeText,
                 color = ClockTextColor,
                 style = TextStyle(
+                    fontFamily = BebasNeueFontFamily,
                     fontSize = clockFontSize,
-                    fontWeight = FontWeight.Bold,
+                    lineHeight = clockFontSize,
+                    fontWeight = FontWeight.Normal,
                     fontFeatureSettings = "tnum",
-                    letterSpacing = (-3).sp
+                    letterSpacing = 1.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
                 ),
                 maxLines = 1,
                 softWrap = false
@@ -287,8 +297,8 @@ private fun DigitalClockPane(
                 Text(
                     text = amPmText,
                     color = WeekdayHeaderColor,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Light,
+                    fontFamily = BebasNeueFontFamily,
+                    fontSize = 18.sp,
                     letterSpacing = 2.sp
                 )
             }
