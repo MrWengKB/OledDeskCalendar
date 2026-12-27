@@ -88,13 +88,13 @@ private val WEEKDAYS_SUNDAY_FIRST = listOf("日", "一", "二", "三", "四", "�
 private val BebasNeueFontFamily = FontFamily(Font(R.font.bebas_neue))
 
 /**
- * Pure OLED night-vision red filter: projects every pixel's luminance into the red channel only
- * (G = 0, B = 0) so pure black (#000000) stays completely off and all non-black content turns red.
+ * Pure OLED night-vision deep red filter: projects luminance into the red channel only
+ * (G = 0, B = 0) at a low dark-room level (~45%) so pure black stays off and red is gentle at night.
  */
 private val NightRedColorFilter = ColorFilter.colorMatrix(
     ColorMatrix(
         floatArrayOf(
-            0.299f, 0.587f, 0.114f, 0f, 0f,
+            0.299f * 0.45f, 0.587f * 0.45f, 0.114f * 0.45f, 0f, 0f,
             0f, 0f, 0f, 0f, 0f,
             0f, 0f, 0f, 0f, 0f,
             0f, 0f, 0f, 1f, 0f
