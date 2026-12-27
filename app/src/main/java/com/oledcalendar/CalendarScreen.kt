@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -146,74 +147,93 @@ fun CalendarScreen(
                 }
             )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationX = shiftXPx
-                    translationY = shiftYPx
-                }
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            // Left Half (50%): Minimalist Digital Clock
+        if (isNightRedMode) {
+            // Night (Red) Mode: hide calendar & events; show enlarged clock centered full-screen.
             DigitalClockPane(
                 currentTime = currentTime,
                 use24HourFormat = settings.use24HourFormat,
                 batteryPercent = batteryPercent,
+                isFullScreen = true,
                 onOpenSettings = onOpenSettings,
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = shiftXPx
+                        translationY = shiftYPx
+                    }
+                    .padding(horizontal = 24.dp, vertical = 14.dp)
             )
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            // Right Half (50%): Top Monthly Calendar + Bottom Agenda
-            val today = currentTime.toLocalDate()
-            var selectedDay by remember(today) { mutableStateOf<Int?>(null) }
-            val activeDay = selectedDay ?: today.dayOfMonth
-            val displayedEvents = remember(calendarData, activeDay) {
-                calendarData.eventsForDay(activeDay)
-            }
-
-            Column(
+        } else {
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(end = 4.dp)
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = shiftXPx
+                        translationY = shiftYPx
+                    }
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
-                MonthlyCalendarGrid(
-                    today = today,
-                    selectedDay = selectedDay,
-                    weekStartsOnMonday = settings.weekStartsOnMonday,
-                    eventDaysInMonth = calendarData.eventDaysInMonth,
-                    onSelectDay = { tappedDay ->
-                        selectedDay = when {
-                            tappedDay == today.dayOfMonth -> null
-                            tappedDay == selectedDay -> null
-                            else -> tappedDay
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                TodayAgendaList(
-                    events = displayedEvents,
-                    selectedDateLabel = if (selectedDay != null && selectedDay != today.dayOfMonth) {
-                        "${today.monthValue}月${selectedDay}日"
-                    } else {
-                        null
-                    },
-                    onResetToToday = { selectedDay = null },
+                // Left Half (50%): Minimalist Digital Clock
+                DigitalClockPane(
+                    currentTime = currentTime,
                     use24HourFormat = settings.use24HourFormat,
-                    hasCalendarPermission = hasCalendarPermission,
-                    onRequestCalendarPermission = onRequestCalendarPermission,
+                    batteryPercent = batteryPercent,
+                    isFullScreen = false,
+                    onOpenSettings = onOpenSettings,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxHeight()
                 )
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                // Right Half (50%): Top Monthly Calendar + Bottom Agenda
+                val today = currentTime.toLocalDate()
+                var selectedDay by remember(today) { mutableStateOf<Int?>(null) }
+                val activeDay = selectedDay ?: today.dayOfMonth
+                val displayedEvents = remember(calendarData, activeDay) {
+                    calendarData.eventsForDay(activeDay)
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(end = 4.dp)
+                ) {
+                    MonthlyCalendarGrid(
+                        today = today,
+                        selectedDay = selectedDay,
+                        weekStartsOnMonday = settings.weekStartsOnMonday,
+                        eventDaysInMonth = calendarData.eventDaysInMonth,
+                        onSelectDay = { tappedDay ->
+                            selectedDay = when {
+                                tappedDay == today.dayOfMonth -> null
+                                tappedDay == selectedDay -> null
+                                else -> tappedDay
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    TodayAgendaList(
+                        events = displayedEvents,
+                        selectedDateLabel = if (selectedDay != null && selectedDay != today.dayOfMonth) {
+                            "${today.monthValue}月${selectedDay}日"
+                        } else {
+                            null
+                        },
+                        onResetToToday = { selectedDay = null },
+                        use24HourFormat = settings.use24HourFormat,
+                        hasCalendarPermission = hasCalendarPermission,
+                        onRequestCalendarPermission = onRequestCalendarPermission,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                }
             }
         }
     }
@@ -224,6 +244,7 @@ private fun DigitalClockPane(
     currentTime: LocalDateTime,
     use24HourFormat: Boolean,
     batteryPercent: Int?,
+    isFullScreen: Boolean,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -266,12 +287,20 @@ private fun DigitalClockPane(
             }
     ) {
         // Bebas Neue is naturally tall and condensed, allowing a larger, crisper clock size.
-        val clockFontSize = minOf(maxWidth.value * 0.48f, maxHeight.value * 0.85f)
-            .coerceIn(84f, 240f)
-            .sp
+        val clockFontSize = if (isFullScreen) {
+            minOf(maxWidth.value * 0.44f, maxHeight.value * 1.05f)
+                .coerceIn(120f, 380f)
+                .sp
+        } else {
+            minOf(maxWidth.value * 0.48f, maxHeight.value * 0.85f)
+                .coerceIn(84f, 240f)
+                .sp
+        }
 
         Column(
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .wrapContentHeight(unbounded = true),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -283,7 +312,7 @@ private fun DigitalClockPane(
                     lineHeight = clockFontSize,
                     fontWeight = FontWeight.Normal,
                     fontFeatureSettings = "tnum",
-                    letterSpacing = 1.sp,
+                    letterSpacing = if (isFullScreen) 2.sp else 1.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                     lineHeightStyle = LineHeightStyle(
                         alignment = LineHeightStyle.Alignment.Center,
@@ -298,7 +327,7 @@ private fun DigitalClockPane(
                     text = amPmText,
                     color = WeekdayHeaderColor,
                     fontFamily = BebasNeueFontFamily,
-                    fontSize = 18.sp,
+                    fontSize = if (isFullScreen) 24.sp else 18.sp,
                     letterSpacing = 2.sp
                 )
             }
