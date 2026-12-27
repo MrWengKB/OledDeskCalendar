@@ -15,6 +15,8 @@ data class AppSettings(
      * (all available system calendars are shown by default).
      */
     val selectedCalendarIds: Set<Long>? = null,
+    /** When false (default), screen stays always-on 24/7; when true, applies the schedule below. */
+    val useKeepAwakeSchedule: Boolean = false,
     /** Minutes since midnight when screen keep-awake begins (default 08:00 = 480). */
     val keepAwakeStartMinutes: Int = 8 * 60,
     /** Minutes since midnight when screen keep-awake ends (default 18:00 = 1080). */
@@ -35,6 +37,10 @@ data class AppSettings(
      * and the configured `[keepAwakeStartMinutes, keepAwakeEndMinutes)` window.
      */
     fun isWithinKeepAwakeSchedule(now: LocalDateTime = LocalDateTime.now()): Boolean {
+        if (!useKeepAwakeSchedule) {
+            return true
+        }
+
         val isWeekend = now.dayOfWeek == DayOfWeek.SATURDAY || now.dayOfWeek == DayOfWeek.SUNDAY
         if (isWeekend && !enableOnWeekends) {
             return false
@@ -95,6 +101,7 @@ class SettingsManager(context: Context) {
             null
         }
 
+        val useSchedule = prefs.getBoolean(KEY_USE_KEEP_AWAKE_SCHEDULE, false)
         val startMinutes = prefs.getInt(KEY_KEEP_AWAKE_START, 8 * 60).coerceIn(0, 1439)
         val endMinutes = prefs.getInt(KEY_KEEP_AWAKE_END, 18 * 60).coerceIn(0, 1439)
         val enableOnWeekends = prefs.getBoolean(KEY_ENABLE_ON_WEEKENDS, false)
@@ -106,6 +113,7 @@ class SettingsManager(context: Context) {
 
         return AppSettings(
             selectedCalendarIds = selectedIds,
+            useKeepAwakeSchedule = useSchedule,
             keepAwakeStartMinutes = startMinutes,
             keepAwakeEndMinutes = endMinutes,
             enableOnWeekends = enableOnWeekends,
@@ -128,6 +136,7 @@ class SettingsManager(context: Context) {
                     settings.selectedCalendarIds.map { it.toString() }.toSet()
                 )
             }
+            putBoolean(KEY_USE_KEEP_AWAKE_SCHEDULE, settings.useKeepAwakeSchedule)
             putInt(KEY_KEEP_AWAKE_START, settings.keepAwakeStartMinutes.coerceIn(0, 1439))
             putInt(KEY_KEEP_AWAKE_END, settings.keepAwakeEndMinutes.coerceIn(0, 1439))
             putBoolean(KEY_ENABLE_ON_WEEKENDS, settings.enableOnWeekends)
@@ -149,6 +158,7 @@ class SettingsManager(context: Context) {
         private const val PREFS_NAME = "oled_desk_calendar_prefs"
         private const val KEY_HAS_CUSTOM_CALENDARS = "has_custom_calendar_selection"
         private const val KEY_SELECTED_CALENDAR_IDS = "selected_calendar_ids"
+        private const val KEY_USE_KEEP_AWAKE_SCHEDULE = "use_keep_awake_schedule"
         private const val KEY_KEEP_AWAKE_START = "keep_awake_start_minutes"
         private const val KEY_KEEP_AWAKE_END = "keep_awake_end_minutes"
         private const val KEY_ENABLE_ON_WEEKENDS = "enable_on_weekends"

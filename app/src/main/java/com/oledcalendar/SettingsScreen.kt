@@ -133,69 +133,86 @@ fun SettingsScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SettingsSectionCard(title = "屏幕常亮时段") {
-                    TimePickerRow(
-                        label = "开始时间",
-                        timeText = AppSettings.formatMinutesOfDay(
-                            settings.keepAwakeStartMinutes,
-                            settings.use24HourFormat
-                        ),
-                        onClick = {
-                            val hour = settings.keepAwakeStartMinutes / 60
-                            val minute = settings.keepAwakeStartMinutes % 60
-                            TimePickerDialog(
-                                context,
-                                { _, selectedHour, selectedMinute ->
-                                    onUpdateSettings(
-                                        settings.copy(
-                                            keepAwakeStartMinutes = selectedHour * 60 + selectedMinute
-                                        )
-                                    )
-                                },
-                                hour,
-                                minute,
-                                settings.use24HourFormat
-                            ).show()
-                        }
-                    )
-
-                    HorizontalDivider(color = CardBorder)
-
-                    TimePickerRow(
-                        label = "结束时间",
-                        timeText = AppSettings.formatMinutesOfDay(
-                            settings.keepAwakeEndMinutes,
-                            settings.use24HourFormat
-                        ),
-                        onClick = {
-                            val hour = settings.keepAwakeEndMinutes / 60
-                            val minute = settings.keepAwakeEndMinutes % 60
-                            TimePickerDialog(
-                                context,
-                                { _, selectedHour, selectedMinute ->
-                                    onUpdateSettings(
-                                        settings.copy(
-                                            keepAwakeEndMinutes = selectedHour * 60 + selectedMinute
-                                        )
-                                    )
-                                },
-                                hour,
-                                minute,
-                                settings.use24HourFormat
-                            ).show()
-                        }
-                    )
-
-                    HorizontalDivider(color = CardBorder)
-
+                SettingsSectionCard(title = "屏幕常亮") {
                     SwitchSettingRow(
-                        title = "周末启用常亮",
-                        subtitle = "关闭时仅在周一至周五保持常亮",
-                        checked = settings.enableOnWeekends,
-                        onCheckedChange = { enabled ->
-                            onUpdateSettings(settings.copy(enableOnWeekends = enabled))
+                        title = "按时段限制常亮",
+                        subtitle = if (settings.useKeepAwakeSchedule) {
+                            "仅在下方时段保持常亮，其余时间息屏"
+                        } else {
+                            "关闭时全天保持常亮，不自动变暗息屏"
+                        },
+                        checked = settings.useKeepAwakeSchedule,
+                        onCheckedChange = { useSchedule ->
+                            onUpdateSettings(settings.copy(useKeepAwakeSchedule = useSchedule))
                         }
                     )
+
+                    if (settings.useKeepAwakeSchedule) {
+                        HorizontalDivider(color = CardBorder)
+
+                        TimePickerRow(
+                            label = "开始时间",
+                            timeText = AppSettings.formatMinutesOfDay(
+                                settings.keepAwakeStartMinutes,
+                                settings.use24HourFormat
+                            ),
+                            onClick = {
+                                val hour = settings.keepAwakeStartMinutes / 60
+                                val minute = settings.keepAwakeStartMinutes % 60
+                                TimePickerDialog(
+                                    context,
+                                    { _, selectedHour, selectedMinute ->
+                                        onUpdateSettings(
+                                            settings.copy(
+                                                keepAwakeStartMinutes = selectedHour * 60 + selectedMinute
+                                            )
+                                        )
+                                    },
+                                    hour,
+                                    minute,
+                                    settings.use24HourFormat
+                                ).show()
+                            }
+                        )
+
+                        HorizontalDivider(color = CardBorder)
+
+                        TimePickerRow(
+                            label = "结束时间",
+                            timeText = AppSettings.formatMinutesOfDay(
+                                settings.keepAwakeEndMinutes,
+                                settings.use24HourFormat
+                            ),
+                            onClick = {
+                                val hour = settings.keepAwakeEndMinutes / 60
+                                val minute = settings.keepAwakeEndMinutes % 60
+                                TimePickerDialog(
+                                    context,
+                                    { _, selectedHour, selectedMinute ->
+                                        onUpdateSettings(
+                                            settings.copy(
+                                                keepAwakeEndMinutes = selectedHour * 60 + selectedMinute
+                                            )
+                                        )
+                                    },
+                                    hour,
+                                    minute,
+                                    settings.use24HourFormat
+                                ).show()
+                            }
+                        )
+
+                        HorizontalDivider(color = CardBorder)
+
+                        SwitchSettingRow(
+                            title = "周末启用常亮",
+                            subtitle = "关闭时仅在周一至周五保持常亮",
+                            checked = settings.enableOnWeekends,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings(settings.copy(enableOnWeekends = enabled))
+                            }
+                        )
+                    }
                 }
 
                 SettingsSectionCard(title = "显示设置") {
